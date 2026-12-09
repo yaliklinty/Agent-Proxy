@@ -1,0 +1,14 @@
+# Local proxy overrides (may contain credentials)
+proxy-url.txt
+proxy-port.txt
+
+# Local legacy snapshot (kept locally only)
+original/
+
+# Logs and temporary files
+*.log
+*.old
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db

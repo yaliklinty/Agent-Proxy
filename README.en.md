@@ -1,0 +1,266 @@
+[简体中文](README.md) | [English](README.en.md)
+
+# Agent-Proxy (reagy) — Windows Per-Process Proxy Launcher
+
+A lightweight Windows per-process proxy launcher that separates **proxy resolution & HTTP probing** from **target launching**. It supports the following AI coding desktop apps and CLI tools:
+
+| Target | Entry | Mode |
+|---|---|---|
+| Google Antigravity Desktop | `Antigravity-Proxy.exe` / `launch-antigravity.ps1` | GUI |
+| Google Antigravity CLI (`agy`) | `Agy-Proxy.exe` / `launch-agy.ps1` | CLI (same terminal) |
+| OpenAI Codex CLI | `Codex-Proxy.exe` / `launch-codex.ps1` | CLI (same terminal) |
+| Claude Code CLI | `ClaudeCode-Proxy.exe` / `launch-claude-code.ps1` | CLI (same terminal) |
+| Codex Desktop App | `Codex-App-Proxy.exe` / `launch-codex-app.ps1` | GUI (experimental) |
+| xAI Grok Build (TUI/CLI) | `GrokBuild-Proxy.exe` / `launch-grokbuild.ps1` | CLI (same terminal) |
+| Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` / `launch-claude-app.ps1` | GUI (**experimental**) |
+| xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` / `launch-grok-app.ps1` | GUI (**experimental**) |
+
+> This tool only injects proxy environment variables into the target process or process tree. It never modifies Windows system proxy settings, user environment variables, the registry, TUN adapters, or scheduled tasks, and does not require administrator privileges.
+
+## 1. Quick Start
+
+### 1.1 Configure Proxy
+
+Using the **HTTP or mixed port** of your proxy client is recommended. Copy `proxy-url.example.txt` to `proxy-url.txt`, for example:
+
+```text
+http://127.0.0.1:7897
+```
+
+Authenticated URLs are also supported:
+
+```text
+http://username:password@127.0.0.1:7897
+```
+
+Special characters in passwords such as `@`, `:`, `#`, `%` must be percent-encoded according to URL rules. Logs and DryRun output automatically redact credentials.
+
+> Only HTTP/HTTPS proxies are supported; SOCKS is not supported (Claude Code officially does not support SOCKS either).
+
+### 1.2 DryRun Check (Does Not Launch Apps)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-antigravity.ps1" -DryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-agy.ps1" -ReagyDryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-codex.ps1" -ReagyDryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-claude-code.ps1" -ReagyDryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-grokbuild.ps1" -ReagyDryRun
+```
+
+DryRun verifies whether the proxy can actually complete an HTTP request, and prints the target path, proxy source, injected environment keys, launch arguments, working directory, and (for GUI targets) the existing process tree size.
+
+### 1.3 Launch
+
+```powershell
+# Antigravity
+.\Antigravity-Proxy.exe
+
+# Antigravity CLI (agy)
+.\Agy-Proxy.exe
+
+# Codex CLI
+.\Codex-Proxy.exe
+
+# Claude Code CLI
+.\ClaudeCode-Proxy.exe
+
+# Grok Build (grok TUI)
+.\GrokBuild-Proxy.exe
+
+# Claude / Grok Desktop (experimental: requires the desktop app to be installed)
+.\Claude-App-Proxy.exe
+.\Grok-App-Proxy.exe
+```
+
+You can also specify a proxy explicitly, overriding the config file:
+
+```powershell
+.\launch-antigravity.ps1 -ProxyUrl http://127.0.0.1:7897
+.\launch-agy.ps1 -ReagyProxyUrl http://127.0.0.1:7897
+.\launch-codex.ps1 -ReagyProxyUrl http://127.0.0.1:7897
+.\launch-claude-code.ps1 -ReagyProxyUrl http://127.0.0.1:7897
+.\launch-grokbuild.ps1 -ReagyProxyUrl http://127.0.0.1:7897
+```
+
+## 2. Proxy Resolution Order
+
+From highest to lowest priority:
+
+1. `-ProxyUrl` (`-ReagyProxyUrl` in CLI wrapper scripts)
+2. `-Port` (legacy compatible; `-ReagyPort` in CLI wrappers)
+3. `proxy-url.txt`, falling back to `proxy-port.txt`
+4. Current process environment variables: `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`
+5. Windows current-user system proxy
+6. Common local ports verified via a real HTTP probe
+
+Key behaviors:
+
+- Grok Build (Rust/reqwest) also respects `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY`/`NO_PROXY`, verified by capturing `CONNECT api.x.ai:443` through the launcher (`tests\Grok-Proxy-Test.ps1`).
+- **Explicit proxy failures fail fast**: if a proxy configured in `proxy-url.txt` / `-ConfigFile` / `-ProxyUrl` is unusable, the launcher throws an error instead of silently falling back to another proxy.
+- **Open TCP port != working proxy**: if TCP connects but the HTTP probe fails, the error message identifies which listening port failed verification (usually a dead proxy node or blocking rule) and suggests `-NoProbe` to bypass verification.
+
+## 3. Common Options
+
+| Option | Description |
+|---|---|
+| `-ProxyUrl <url>` | Full HTTP/HTTPS proxy URL |
+| `-Port <port>` | Build an HTTP proxy URL from `-ProxyHost` and `<port>` |
+| `-ProxyHost <host>` | Defaults to `127.0.0.1` |
+| `-ConfigFile <path>` | Custom proxy config file (fails if missing or empty) |
+| `-NoAutoDetect` | Disable fallback to env vars, system proxy, and common ports |
+| `-NoProbe` | Skip `curl.exe` HTTP probe; only check TCP reachability |
+| `-ProbeUrl <url>` | Custom HTTP verification URL |
+| `-TargetPath <path>` | Manually specify target `.exe` or command path |
+| `-DryRun` | Print resolved plan without launching |
+| `-Restart` | GUI only: close the target's **entire process tree** and relaunch |
+| `-NoRestart` | GUI only: exit with code `4` if an unproxied or differently proxied instance is running |
+| `-NoChromiumProxy` | GUI only: omit `--proxy-server` |
+| `-TargetArgs <array>` | Arguments forwarded to the target (core `launch-proxy.ps1`) |
+
+### Passing Target Arguments
+
+The wrapper scripts **intentionally have no `param()` block** (see `reagy-args.ps1` header comments: declaring `param()` causes positional arguments like `exec` or `/c` to bind to `-Port` and fail type conversion, and causes PowerShell to reject a bare `--` before the script runs). Instead, wrappers parse `$args` directly: launcher switches go to the launcher, and everything else is forwarded verbatim:
+
+```powershell
+.\launch-codex.ps1 exec "hello world"
+.\launch-codex.ps1 -- model
+.\launch-claude-code.ps1 -p "hello"
+.\launch-antigravity.ps1 --user-data-dir=C:\tmp\ag
+.\launch-grokbuild.ps1 -p "hello"
+.\launch-grokbuild.ps1 --model grok-4.6
+```
+
+To explicitly pass everything remaining to the target, use `-ReagyTargetArgs`:
+
+```powershell
+.\launch-codex.ps1 -ReagyTargetArgs -- model o3
+```
+
+Or invoke the core script directly:
+
+```powershell
+.\launch-proxy.ps1 -Target CodexCli -TargetArgs @('--', 'model', 'o3')
+```
+
+> Legacy `-ExtraArgs "..."` is removed; simply append target arguments at the end of the command line.
+
+## 4. Safety & Reliability Design
+
+- HTTP probing uses `curl.exe` to perform a real HTTP request instead of mistaking an open TCP port for a working HTTP proxy.
+- Common auto-detect ports exclude typical SOCKS/API ports; concurrent 300ms TCP pre-checks (`Get-OpenTcpPorts`) avoid waiting ~9 seconds when no proxy is running.
+- GUI targets launch via the console-less trampoline `bin\reagy-spawn.exe` (`CREATE_NO_WINDOW` / `CREATE_NEW_PROCESS_GROUP` + `bInheritHandles=false` + `CREATE_BREAKAWAY_FROM_JOB` fallback), completely detaching from the caller's terminal so closing `cmd` or PowerShell will not kill the desktop app.
+- CLI targets temporarily inject environment variables and restore them in a `finally` block, forwarding the exact exit code while preserving the caller's working directory.
+- **Clears `ELECTRON_RUN_AS_NODE`**: when launched from an Electron app or its integrated terminal, this variable causes `Antigravity.exe` to run as plain Node and exit immediately. The launcher removes it before building child environments.
+- **`-Restart` uses the real process tree**: parent PIDs are queried via `Win32_Process` (since `System.Diagnostics.Process` lacks `ParentProcessId`), ensuring child processes such as `language_server.exe` are cleanly terminated alongside the main window.
+- Usage errors (e.g., passing both `-ProxyUrl` and `-Port`, or `-Restart` on a CLI target) return exit code `2`.
+- GUI arguments and logs never store proxy passwords.
+- DryRun never writes logs, mutates environment variables, or starts targets.
+
+## 5. Limitations & Scope
+
+- Only covers processes launched through this launcher.
+- After an in-app self-update (where the updater relaunches the app without `--proxy-server` or proxy env vars), simply run the corresponding `*-Proxy.exe` (or `_cmd-legacy\*.cmd`) again—it will automatically restart the unproxied process tree with the proxy applied.
+- Codex Desktop App includes Electron, a Rust backend, and a potentially persistent app-server daemon; support is **experimental**.
+- Claude Desktop managed sessions, IDE extensions, and background agents may not inherit terminal environment variables; configure those via the app's own user settings or enterprise launcher.
+- Your proxy client must provide an HTTP/mixed port; if it only exposes SOCKS, enable an HTTP/mixed listener first.
+- **Claude App / Grok App are experimental GUI adapters**: not yet end-to-end verified against live desktop installations; the adapter only launches if the app is detected (or `-TargetPath` is given) and injects `HTTP(S)_PROXY`/`NO_PROXY` + Chromium `--proxy-server` + `ELECTRON_GET_USE_PROXY=1`. Whether the app honors them depends on its internal network stack—verify via `-DryRun` and your proxy client's connection logs.
+- Grok Build does not use leader mode by default (`[cli] use_leader = true` enables it). If leader mode is enabled, the persistent leader process reads env vars only when first started; run `grok leader kill` before relaunching via this launcher to switch proxies.
+
+## 6. Logs & Exit Codes
+
+Log file: `%LOCALAPPDATA%\reagy\launcher.log` (automatically rotated to `.old` above 1 MB).
+
+| Exit Code | Meaning |
+|---|---|
+| `0` | Success |
+| `2` | Target not found, invalid target arguments, or usage error |
+| `3` | Invalid or unreachable proxy (including listening port that fails HTTP probe) |
+| `4` | `-NoRestart` was passed while a GUI target is already running without matching proxy |
+| `5` | Launch failure |
+| Other | Native exit code returned by the CLI target |
+
+## 7. Desktop Shortcuts & Icons
+
+```powershell
+.\install-shortcut.ps1 -All -InstalledOnly -SyncIcons -Force   # Create shortcuts only for detected targets and sync official icons
+.\install-shortcut.ps1 -All -Force                             # Create all 8 shortcuts
+.\install-shortcut.ps1 -Target GrokBuild                       # Create a single shortcut
+```
+
+> Icon note: Every shortcut points directly to its `*-Proxy.exe` launcher, so shortcuts created by script or manually in Explorer share the exact same icon. Running `.\build-launchers.ps1` (or passing `-SyncIcons`) extracts multi-size official icons from installed target executables on your machine and embeds them into `*-Proxy.exe`, falling back to matching brand icons or `icons\*.ico` for CLI tools without embedded icons. Pass `.\build-launchers.ps1 -UseBundledIcons` to force bundled fallback icons only.
+
+Generated shortcuts:
+
+| Shortcut | Target | Icon |
+|---|---|---|
+| Antigravity (Proxy) | `Antigravity-Proxy.exe` | Embedded `icons\antigravity.ico` |
+| Antigravity CLI (Proxy) | `Agy-Proxy.exe` | Embedded `icons\antigravity.ico` |
+| Codex (Proxy) | `Codex-Proxy.exe` | Embedded `icons\codex.ico` |
+| Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | Embedded `icons\claude.ico` |
+| Grok Build (Proxy) | `GrokBuild-Proxy.exe` | Embedded `icons\grok.ico` |
+| Codex App (Proxy) | `Codex-App-Proxy.exe` | Embedded `icons\codex.ico` |
+| Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | Embedded `icons\claude-gui.ico` |
+| Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | Embedded `icons\grok-gui.ico` |
+
+**Why `.exe` entries instead of `.cmd`?** Windows assigns a single global icon per `.cmd` extension rather than per-file icons. Each entry is therefore compiled into a tiny `*-Proxy.exe` (~32–47 KB) with its brand `.ico` embedded via `/win32icon`. At runtime it simply forwards `argv` to the matching `launch-*.ps1`, returns its exit code, and pauses on non-zero exits. Legacy `.cmd` wrappers are preserved in `_cmd-legacy\` and work both from `_cmd-legacy\` and the root directory.
+
+**Build note:** All `.exe` binaries are compiled with .NET Framework `csc.exe` and run on Windows 10/11 out of the box (.NET Framework 4.x). Editing `launch-*.ps1` does not require rebuilding; rebuild with `.\build-launchers.ps1` only when changing icons or `src\launchers\*.cs`.
+
+## 8. Self-Tests
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Smoke-Test.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Restart-Tree-Test.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Detached-Gui-Test.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Grok-Proxy-Test.ps1"
+```
+
+- `Smoke-Test.ps1`: Spins up a temporary mock HTTP proxy to verify proxy probing, GUI DryRun, CLI env injection & exit codes, argument forwarding (`--model`, bare `--`, positionals, `-p`, `-ReagyTargetArgs`), `ELECTRON_RUN_AS_NODE` isolation, and invalid proxy rejection.
+- `Restart-Tree-Test.ps1`: Launches a fake GUI process with child processes and verifies `-Restart` terminates the entire tree (main + children).
+- `Detached-Gui-Test.ps1`: Verifies GUI targets launched from interactive `cmd.exe` via `.exe` or `.cmd` detach from the console (`AttachConsole(-1)` fails) and survive closing the terminal window.
+- `Grok-Proxy-Test.ps1`: Starts a local `CONNECT`-recording listener with a dummy `XAI_API_KEY` to verify real `grok` opens tunnels to `api.x.ai:443` through the injected proxy (automatically skipped if `grok` is not on `PATH`).
+
+## 9. Repository Layout
+
+| Path | Purpose |
+|---|---|
+| `launch-proxy.ps1` | Core launcher: proxy resolution/probing, env injection, process launch, exit codes |
+| `reagy-args.ps1` | Shared `$args` splitter for wrapper scripts |
+| [reagy-targets.ps1](reagy-targets.ps1) | Target discovery (PATH, registry, shortcuts, package managers) & Win32 PE icon extractor |
+| `launch-antigravity.ps1` / `launch-codex-app.ps1` | GUI wrapper scripts |
+| `launch-agy.ps1` / `launch-codex.ps1` / `launch-claude-code.ps1` / `launch-grokbuild.ps1` | CLI wrapper scripts |
+| `launch-claude-app.ps1` / `launch-grok-app.ps1` | Experimental GUI wrapper scripts (Claude / Grok desktop) |
+| `*-Proxy.exe` | Double-click entry launchers with embedded brand icons |
+| `bin\reagy-spawn.exe` | Console-less GUI trampoline to detach desktop apps from caller terminals |
+| `src\launchers\*.cs` | C# source for the 8 entry `.exe` launchers, shared `ProxyEntry.cs`, and `reagy-spawn.exe` |
+| `build-launchers.ps1` | Rebuilds `bin\reagy-spawn.exe` and all 8 entry `.exe` files via `csc.exe` |
+| `_cmd-legacy\` | Legacy `.cmd` wrappers for all 8 targets |
+| `install-shortcut.ps1` | Desktop shortcut generator |
+| `proxy-url.example.txt` | Example proxy configuration file |
+| `tests\*.ps1` | Automated test scripts (`Smoke`, `Restart-Tree`, `Detached-Gui`, `Grok-Proxy`) |
+| `icons\` | Brand icons: SVG sources, 256px PNG previews, and multi-size `.ico` files |
+
+> Maintainer note: All `.ps1` and `.cmd` files are **pure ASCII + LF without BOM** so Windows PowerShell 5.1 reads them consistently regardless of system locale. If adding non-ASCII comments, save with UTF-8 BOM.
+
+## 10. Changelog
+
+- **2026-12-09**:
+  - Concurrent TCP pre-check (`Get-OpenTcpPorts`) and endpoint deduplication for faster auto-detection; reduced default `ProbeTimeoutSec` from 8s to 4s.
+  - Same-proxy GUI handoff (no interruption when already running with the same `--proxy-server`) and automatic restart when running unproxied or with a different proxy (use `-NoRestart` to enforce exit code `4`).
+  - Added [reagy-targets.ps1](reagy-targets.ps1) for Uninstall/App Paths/shortcut/package-manager discovery and PE icon extraction; added `-InstalledOnly` and `-SyncIcons` to `install-shortcut.ps1`.
+  - Normalized Windows `ProxyOverride` wildcards (`127.*`, `192.168.*`, `10.*`, `*.domain`, `<local>`) into standard `NO_PROXY` CIDR/suffix entries.
+  - Added `AgyCli` target (`Agy-Proxy.exe` / `launch-agy.ps1`).
+- **2026-12-03**:
+  - Detached GUI launching via `bin\reagy-spawn.exe` so closing `cmd`/terminal windows no longer terminates Antigravity or other GUI apps (`Detached-Gui-Test.ps1`).
+  - Fixed `_cmd-legacy\*.cmd` relative path lookup and `exit /b`.
+  - Fixed `ConvertTo-ProxyUri` `$uri.AbsolutePath` check, `ProxyEntry.cs` working directory preservation for CLI targets, and `Stop-TargetTree` PID+StartTime tracking.
+- **2026-12-02**:
+  - Replaced broken `Process.ParentProcessId` lookup with `Win32_Process` CIM queries so `-Restart` terminates the full process tree.
+  - Cleared inherited `ELECTRON_RUN_AS_NODE` before launching GUI targets.
+  - Removed `param()` from wrapper scripts and introduced `reagy-args.ps1` for lossless argument forwarding (including bare `--` and positional arguments).
+  - Switched proxy probing to real `curl.exe` HTTP checks with fast TCP pre-checks and clearer error messages.
+  - Added `GrokBuild`, `ClaudeApp`, `GrokApp` targets, desktop shortcut generation, and compiled `.exe` launchers with embedded icons.
+
+## License
+
+[MIT](LICENSE)

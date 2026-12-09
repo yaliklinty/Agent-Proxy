@@ -1,0 +1,28 @@
+# Wrapper: start CodexCli through the per-process proxy launcher.
+# No param() block on purpose - see reagy-args.ps1. Launcher switches use the
+# -Reagy prefix so they cannot collide with the target's own flags; everything
+# else is forwarded to CodexCli verbatim (positional args and a bare '--'
+# included).
+
+. (Join-Path $PSScriptRoot 'reagy-args.ps1')
+
+$parsed = Convert-ReagyArgs -Arguments $args -ValueSwitches @{
+    '-ReagyProxyUrl'        = 'ProxyUrl'
+    '-ReagyPort'            = 'Port'
+    '-ReagyProxyHost'       = 'ProxyHost'
+    '-ReagyConfigFile'      = 'ConfigFile'
+    '-ReagyProbeUrl'        = 'ProbeUrl'
+    '-ReagyProbeTimeoutSec' = 'ProbeTimeoutSec'
+    '-ReagyTargetPath'      = 'TargetPath'
+} -FlagSwitches @{
+    '-ReagyNoAutoDetect' = 'NoAutoDetect'
+    '-ReagyNoProbe'      = 'NoProbe'
+    '-ReagyDryRun'       = 'DryRun'
+}
+
+$forward = $parsed.Forward
+$forward['Target'] = 'CodexCli'
+$forward['TargetArgs'] = $parsed.TargetArgs
+
+& (Join-Path $PSScriptRoot 'launch-proxy.ps1') @forward
+exit $LASTEXITCODE
