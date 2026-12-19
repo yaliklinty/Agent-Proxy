@@ -10,7 +10,7 @@
 | Google Antigravity CLI (`agy`) | `Agy-Proxy.exe` / `launch-agy.ps1` | CLI，同终端 |
 | OpenAI Codex CLI | `Codex-Proxy.exe` / `launch-codex.ps1` | CLI，同终端 |
 | Claude Code CLI | `ClaudeCode-Proxy.exe` / `launch-claude-code.ps1` | CLI，同终端 |
-| Codex 桌面端 | `Codex-App-Proxy.exe` / `launch-codex-app.ps1` | GUI，实验性 |
+| ChatGPT 桌面端（OpenAI.Codex） | `ChatGPT-Proxy.exe` / `launch-chatgpt.ps1` | GUI |
 | xAI Grok Build（TUI/CLI） | `GrokBuild-Proxy.exe` / `launch-grokbuild.ps1` | CLI，同终端 |
 | Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` / `launch-claude-app.ps1` | GUI，**实验性** |
 | xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` / `launch-grok-app.ps1` | GUI，**实验性** |
@@ -42,6 +42,7 @@ http://username:password@127.0.0.1:7897
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-antigravity.ps1" -DryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-agy.ps1" -ReagyDryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-chatgpt.ps1" -DryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-codex.ps1" -ReagyDryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-claude-code.ps1" -ReagyDryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-grokbuild.ps1" -ReagyDryRun
@@ -57,6 +58,9 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 
 # Antigravity CLI (agy)
 .\Agy-Proxy.exe
+
+# ChatGPT 桌面版（MSIX OpenAI.Codex / ChatGPT.exe）
+.\ChatGPT-Proxy.exe
 
 # Codex CLI
 .\Codex-Proxy.exe
@@ -161,7 +165,7 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 
 - 只覆盖从本启动器启动的进程树。
 - 应用内更新后如果由 updater 重新拉起并丢失了 `--proxy-server` / 环境变量，再点一次对应的 `*-Proxy.exe`（或 `_cmd-legacy\*.cmd`）即可自动清理无代理进程树并用代理重启，无需先手动关闭窗口。
-- Codex 桌面端同时包含 Electron、Rust 后端和可能常驻的 app-server daemon，当前适配为**实验性**，需要按机器实测。
+- ChatGPT 桌面端（Microsoft Store / MSIX 包 `OpenAI.Codex`，主程序 `app\ChatGPT.exe`）通过注册表 `AppModel\Repository\Packages` 与 `Get-AppxPackage` 自动定位，并使用应用执行别名 `%LOCALAPPDATA%\Microsoft\WindowsApps\chatgpt-desktop.exe` 拉起（避免直接启动 `WindowsApps` 目录触发“拒绝访问”），重拉时会一并重启并注入其子进程树（含 `codex.exe app-server` / `exec-server`）；独立的 `codex-windows-sandbox-service.exe` 系统服务不受影响。
 - Claude Desktop 托管会话、IDE 扩展和后台 agents 不一定继承终端环境；这些场景应使用应用自己的用户级配置或企业启动器。
 - 代理软件必须提供 HTTP/mixed 端口；仅提供 SOCKS 时请先在代理软件中开启 HTTP/mixed 监听。
 - **Claude App / Grok App 是实验性 GUI 适配器**：尚未在真实桌面端上做端到端实测；适配器只在检测到对应 app（或给了 `-TargetPath`）时启动，并给子进程注入 `HTTP(S)_PROXY`/`NO_PROXY` + Chromium `--proxy-server` + `ELECTRON_GET_USE_PROXY=1`。**app 自身是否真的走代理取决于它的网络栈**，请用 DryRun 看计划、再用代理软件日志确认。
@@ -199,7 +203,7 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 | Codex (Proxy) | `Codex-Proxy.exe` | 入口 exe 内嵌 `icons\codex.ico`（官方 Codex logo） |
 | Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | 入口 exe 内嵌 `icons\claude.ico`（官方 Claude logo） |
 | Grok Build (Proxy) | `GrokBuild-Proxy.exe` | 入口 exe 内嵌 `icons\grok.ico`（官方 Grok logo；`grok.exe` 本身没图标） |
-| Codex App (Proxy) | `Codex-App-Proxy.exe` | 入口 exe 内嵌 `icons\codex.ico` |
+| ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | 入口 exe 自动同步 `ChatGPT.exe` 官方图标（兜底 `icons\codex.ico`） |
 | Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | 入口 exe 内嵌 `icons\claude-gui.ico`（角标小显示器） |
 | Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | 入口 exe 内嵌 `icons\grok-gui.ico`（角标小显示器） |
 
@@ -225,7 +229,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Restart-Tree-Test.p
 | `launch-proxy.ps1` | 通用核心：代理解析/验证、环境注入、启动、退出码 |
 | `reagy-args.ps1` | 包装脚本共用的 `$args` 解析器 |
 | `reagy-targets.ps1` | 各平台/注册表/快捷方式自动路径发现与 Win32 PE 官方图标提取 |
-| `launch-antigravity.ps1` / `launch-codex-app.ps1` | GUI 包装脚本 |
+| `launch-antigravity.ps1` / `launch-chatgpt.ps1` | GUI 包装脚本 |
 | `launch-agy.ps1` / `launch-codex.ps1` / `launch-claude-code.ps1` / `launch-grokbuild.ps1` | CLI 包装脚本 |
 | `launch-claude-app.ps1` / `launch-grok-app.ps1` | 实验性 GUI 包装脚本（Claude / Grok 桌面版） |
 | `*-Proxy.exe` | 双击入口：内嵌品牌图标的小启动器，转发 argv 到 `launch-*.ps1`，非 0 退出时 pause |

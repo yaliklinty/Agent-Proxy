@@ -6,7 +6,7 @@
     AgyCli       - Google Antigravity CLI (attached to the current console)
     CodexCli     - OpenAI Codex CLI (attached to the current console)
     ClaudeCode   - Claude Code CLI (attached to the current console)
-    CodexApp     - Codex desktop app (experimental GUI adapter)
+    ChatGPT      - OpenAI ChatGPT desktop app (GUI)
     GrokBuild    - xAI Grok Build CLI/TUI (attached to the current console)
     ClaudeApp    - Claude desktop app (experimental GUI adapter)
     GrokApp      - Grok desktop app (experimental GUI adapter)
@@ -18,7 +18,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'CodexApp', 'GrokBuild', 'ClaudeApp', 'GrokApp')]
+    [ValidateSet('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'ChatGPT', 'GrokBuild', 'ClaudeApp', 'GrokApp')]
     [string]$Target,
 
     [string]$ProxyUrl = '',
@@ -433,17 +433,19 @@ function Resolve-Target {
     if (-not $path) {
         if ($Target -eq 'Antigravity') { throw 'Antigravity.exe not found. Install the desktop app or pass -TargetPath.' }
         if ($Target -eq 'AgyCli') { throw 'Antigravity CLI (agy.exe) was not found on PATH. Install it or pass -TargetPath.' }
-        if ($Target -eq 'CodexApp') { throw 'Codex desktop app was not found. This adapter is experimental; pass -TargetPath if needed.' }
+        if ($Target -eq 'ChatGPT') { throw 'ChatGPT desktop app was not found. Install ChatGPT (Microsoft Store / OpenAI.Codex) or pass -TargetPath.' }
         if ($Target -eq 'ClaudeApp') { throw 'Claude desktop app was not found. This adapter is experimental; install Claude or pass -TargetPath.' }
         if ($Target -eq 'GrokApp') { throw 'Grok desktop app was not found. This adapter is experimental; install Grok or pass -TargetPath.' }
         if ($Target -eq 'GrokBuild') { throw 'Grok Build (grok.exe) was not found on PATH. Install Grok Build or pass -TargetPath.' }
         throw "$Target executable was not found on PATH. Install it first or pass -TargetPath."
     }
-    return @{ Path = $path; Kind = $(if (Test-IsGuiTarget) { 'Gui' } else { 'Cli' }) }
+    $isGui = Test-IsGuiTarget
+    $launchPath = if ($isGui) { Get-GuiLaunchExecutable -TargetName $Target -ExecutablePath $path } else { $path }
+    return @{ Path = $path; LaunchPath = $launchPath; Kind = $(if ($isGui) { 'Gui' } else { 'Cli' }) }
 }
 
 function Test-IsGuiTarget {
-    return ($Target -in @('Antigravity', 'CodexApp', 'ClaudeApp', 'GrokApp'))
+    return ($Target -in @('Antigravity', 'ChatGPT', 'ClaudeApp', 'GrokApp'))
 }
 
 function Get-ProcessParentMap {
@@ -570,7 +572,7 @@ function New-ChildEnvironment {
     $envMap['WSS_PROXY'] = $proxyValue
     $envMap['ws_proxy'] = $proxyValue
     $envMap['wss_proxy'] = $proxyValue
-    if ($Target -in @('Antigravity', 'CodexApp', 'ClaudeApp', 'GrokApp')) { $envMap['ELECTRON_GET_USE_PROXY'] = 'true' }
+    if ($Target -in @('Antigravity', 'ChatGPT', 'ClaudeApp', 'GrokApp')) { $envMap['ELECTRON_GET_USE_PROXY'] = 'true' }
     return $envMap
 }
 
@@ -722,7 +724,8 @@ function Start-GuiTarget {
         [hashtable]$Proxy,
         [hashtable]$EnvironmentMap
     )
-    if ([IO.Path]::GetExtension($TargetInfo.Path) -ine '.exe') {
+    $launchPath = if ($TargetInfo.LaunchPath) { $TargetInfo.LaunchPath } else { $TargetInfo.Path }
+    if ([IO.Path]::GetExtension($launchPath) -ine '.exe') {
         throw 'GUI targets must be an .exe. Use a CLI target for scripts and command shims.'
     }
     if ($Proxy.Uri.UserInfo -and -not $NoChromiumProxy) {
@@ -733,7 +736,7 @@ function Start-GuiTarget {
     if (-not $NoChromiumProxy) { $argList += ("--proxy-server={0}" -f $Proxy.SafeUrl) }
     foreach ($arg in $TargetArgs) { $argList += [string]$arg }
     $argumentString = ($argList | ForEach-Object { Quote-WindowsArgument $_ }) -join ' '
-    $workDir = Split-Path -Parent $TargetInfo.Path
+    $workDir = Split-Path -Parent $launchPath
 
     Initialize-DetachedLauncher
     $envEntries = Build-EnvironmentBlockEntries $EnvironmentMap
@@ -746,7 +749,7 @@ function Start-GuiTarget {
     try {
         $lines = @(
             [Convert]::ToBase64String($utf8NoBom.GetBytes($statusFile)),
-            [Convert]::ToBase64String($utf8NoBom.GetBytes($TargetInfo.Path)),
+            [Convert]::ToBase64String($utf8NoBom.GetBytes($launchPath)),
             [Convert]::ToBase64String($utf8NoBom.GetBytes($workDir)),
             [Convert]::ToBase64String($utf8NoBom.GetBytes($argumentString))
         )
@@ -821,6 +824,9 @@ function Show-DryRun {
 
     Write-Host "[dry-run] target   = $Target ($($TargetInfo.Kind))"
     Write-Host "[dry-run] path     = $($TargetInfo.Path)"
+    if ($TargetInfo.LaunchPath -and ($TargetInfo.LaunchPath -ine $TargetInfo.Path)) {
+        Write-Host "[dry-run] launch   = $($TargetInfo.LaunchPath)"
+    }
     Write-Host "[dry-run] proxy    = $($Proxy.SafeUrl) [$($Proxy.Source)]"
     Write-Host "[dry-run] no_proxy = $($Proxy.NoProxy)"
     Write-Host "[dry-run] workdir  = $(if ($TargetInfo.Kind -eq 'Gui') { Split-Path -Parent $TargetInfo.Path } else { (Get-Location).Path })"

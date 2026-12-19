@@ -83,6 +83,29 @@ try {
     Assert-True ($agyText -match 'agy\.exe') "AgyCli dry run did not resolve agy.exe. Output: $agyText"
 
     Write-Host 'PASS: AgyCli target resolution and DryRun'
+    Write-Host 'RUN: ChatGPT desktop target resolution and DryRun'
+
+    $gptExe = Join-Path $root 'ChatGPT-Proxy.exe'
+    $gptOutput = & $gptExe -ProxyUrl $proxyUrl -NoProbe -DryRun -TargetPath $env:ComSpec 2>&1
+    $gptExit = $LASTEXITCODE
+    $gptText = $gptOutput -join $nl
+    Assert-True ($gptExit -eq 0) "ChatGPT-Proxy.exe dry run failed with exit code $gptExit. Output: $gptText"
+    Assert-True ($gptText -match '\[dry-run\] target\s+= ChatGPT \(Gui\)') "ChatGPT-Proxy.exe did not report ChatGPT (Gui). Output: $gptText"
+    Assert-True ($gptText -match '--proxy-server=') 'ChatGPT-Proxy.exe did not pass --proxy-server.'
+    Assert-True ($gptText -match 'ELECTRON_GET_USE_PROXY') 'ChatGPT-Proxy.exe did not set ELECTRON_GET_USE_PROXY.'
+
+    . (Join-Path $root 'reagy-targets.ps1')
+    $detectedChatGpt = Find-TargetExecutable -TargetName 'ChatGPT'
+    if ($detectedChatGpt) {
+        $gptRealOut = & $gptExe -ProxyUrl $proxyUrl -NoProbe -DryRun 2>&1
+        $gptRealExit = $LASTEXITCODE
+        $gptRealText = $gptRealOut -join $nl
+        Assert-True ($gptRealExit -eq 0) "ChatGPT-Proxy.exe auto-discovery dry run failed with exit code $gptRealExit. Output: $gptRealText"
+        Assert-True ($gptRealText -match '\[dry-run\] target\s+= ChatGPT \(Gui\)') "ChatGPT-Proxy.exe auto-discovery did not report ChatGPT (Gui). Output: $gptRealText"
+        Assert-True ($gptRealText -match '\[dry-run\] path\s+= .+(ChatGPT|chatgpt-desktop|Codex)\.exe') "ChatGPT-Proxy.exe did not resolve a ChatGPT executable. Output: $gptRealText"
+    }
+
+    Write-Host 'PASS: ChatGPT desktop target resolution and DryRun'
     Write-Host 'RUN: experimental GUI adapters (Claude App / Grok App)'
 
     foreach ($case in @(
@@ -104,6 +127,7 @@ try {
     foreach ($cmdCase in @(
         @{ Cmd = 'Antigravity-Proxy.cmd'; Target = 'Antigravity'; Kind = 'Gui'; Prefix = '' },
         @{ Cmd = 'Agy-Proxy.cmd';         Target = 'AgyCli';      Kind = 'Cli'; Prefix = 'Reagy' },
+        @{ Cmd = 'ChatGPT-Proxy.cmd';     Target = 'ChatGPT';     Kind = 'Gui'; Prefix = '' },
         @{ Cmd = 'Claude-App-Proxy.cmd';  Target = 'ClaudeApp';   Kind = 'Gui'; Prefix = '' },
         @{ Cmd = 'Grok-App-Proxy.cmd';    Target = 'GrokApp';     Kind = 'Gui'; Prefix = '' },
         @{ Cmd = 'Codex-Proxy.cmd';       Target = 'CodexCli';    Kind = 'Cli'; Prefix = 'Reagy' }

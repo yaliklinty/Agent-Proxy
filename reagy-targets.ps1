@@ -175,16 +175,55 @@ function Find-GuiExecutable {
             if ($pf86) { $candidates += (Join-Path $pf86 'Grok\Grok.exe') }
             $candidates += Add-ProgramCandidates 'Grok.exe'
         }
-        default {
-            $exeNames = @('Codex.exe', 'ChatGPT.exe')
+        'ChatGPT' {
+            $exeNames = @('ChatGPT.exe', 'chatgpt-desktop.exe', 'Codex.exe')
+            # MSIX / Microsoft Store package (OpenAI.Codex hosts ChatGPT.exe; also check standalone OpenAI.ChatGPT-Desktop)
+            $pkgRoots = New-Object System.Collections.Generic.List[string]
+            if (Get-Command Get-AppxPackage -ErrorAction SilentlyContinue) {
+                foreach ($pkgName in @('OpenAI.Codex', 'OpenAI.ChatGPT-Desktop')) {
+                    try {
+                        foreach ($pkg in @(Get-AppxPackage -Name $pkgName -ErrorAction SilentlyContinue)) {
+                            if ($pkg.InstallLocation) { $pkgRoots.Add($pkg.InstallLocation) }
+                        }
+                    } catch { }
+                }
+            }
+            $pkgRegRoot = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages'
+            if (Test-Path -LiteralPath $pkgRegRoot -PathType Container) {
+                try {
+                    foreach ($sub in (Get-ChildItem -LiteralPath $pkgRegRoot -ErrorAction SilentlyContinue)) {
+                        if ($sub.PSChildName -like 'OpenAI.Codex*' -or $sub.PSChildName -like 'OpenAI.ChatGPT*') {
+                            $prop = Get-ItemProperty -LiteralPath $sub.PSPath -ErrorAction SilentlyContinue
+                            if ($prop -and $prop.PackageRootFolder -and -not $pkgRoots.Contains($prop.PackageRootFolder)) {
+                                $pkgRoots.Add($prop.PackageRootFolder)
+                            }
+                        }
+                    }
+                } catch { }
+            }
+            foreach ($root in $pkgRoots) {
+                $candidates += @(
+                    (Join-Path $root 'app\ChatGPT.exe'),
+                    (Join-Path $root 'ChatGPT.exe'),
+                    (Join-Path $root 'app\Codex.exe')
+                )
+            }
             $candidates += @(
+                (Join-Path $programsDir 'ChatGPT\ChatGPT.exe'),
+                (Join-Path $programsDir 'chatgpt\ChatGPT.exe'),
                 (Join-Path $programsDir 'Codex\Codex.exe'),
                 (Join-Path $programsDir 'codex\Codex.exe'),
-                (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\Codex.exe'),
+                (Join-Path $env:ProgramFiles 'ChatGPT\ChatGPT.exe'),
+                (Join-Path $env:ProgramFiles 'Codex\Codex.exe'),
                 (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\ChatGPT.exe'),
-                (Join-Path $env:ProgramFiles 'Codex\Codex.exe')
+                (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\chatgpt-desktop.exe'),
+                (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\Codex.exe')
             )
-            if ($pf86) { $candidates += (Join-Path $pf86 'Codex\Codex.exe') }
+            if ($pf86) {
+                $candidates += (Join-Path $pf86 'ChatGPT\ChatGPT.exe')
+                $candidates += (Join-Path $pf86 'Codex\Codex.exe')
+            }
+            $candidates += Add-ProgramCandidates 'ChatGPT.exe'
             $candidates += Add-ProgramCandidates 'Codex.exe'
         }
     }
@@ -250,9 +289,32 @@ function Find-CliExecutable {
     return (Find-ExecutableByName -ExeNames @($names | Where-Object { $_ -like '*.exe' }))
 }
 
+function Get-GuiLaunchExecutable {
+    param(
+        [Parameter(Mandatory = $true)][string]$TargetName,
+        [Parameter(Mandatory = $true)][string]$ExecutablePath
+    )
+    if ($TargetName -eq 'ChatGPT' -and $ExecutablePath -match '\\WindowsApps\\') {
+        $winAppsDir = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps'
+        $aliasCandidates = New-Object System.Collections.Generic.List[string]
+        $aliasCandidates.Add((Join-Path $winAppsDir 'chatgpt-desktop.exe'))
+        if (Test-Path -LiteralPath $winAppsDir -PathType Container) {
+            try {
+                foreach ($pkgDir in (Get-ChildItem -LiteralPath $winAppsDir -Directory -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -like 'OpenAI.Codex*' -or $_.Name -like 'OpenAI.ChatGPT*' })) {
+                    $aliasCandidates.Add((Join-Path $pkgDir.FullName 'chatgpt-desktop.exe'))
+                }
+            } catch { }
+        }
+        $alias = $aliasCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+        if ($alias) { return $alias }
+    }
+    return $ExecutablePath
+}
+
 function Find-TargetExecutable {
     param([Parameter(Mandatory = $true)][string]$TargetName)
-    if ($TargetName -in @('Antigravity', 'CodexApp', 'ClaudeApp', 'GrokApp')) {
+    if ($TargetName -in @('Antigravity', 'ChatGPT', 'ClaudeApp', 'GrokApp')) {
         return (Find-GuiExecutable -TargetName $TargetName)
     }
     return (Find-CliExecutable -TargetName $TargetName)
@@ -287,7 +349,7 @@ public static class ReagyIconExtractor
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern bool EnumResourceNames(IntPtr hModule, IntPtr lpszType, EnumResNameProc lpEnumFunc, IntPtr lParam);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern IntPtr FindResource(IntPtr hModule, IntPtr lpName, IntPtr lpType);
 
     [DllImport("kernel32.dll", SetLastError = true)]

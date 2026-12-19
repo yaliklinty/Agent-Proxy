@@ -10,7 +10,7 @@ A lightweight Windows per-process proxy launcher that separates **proxy resoluti
 | Google Antigravity CLI (`agy`) | `Agy-Proxy.exe` / `launch-agy.ps1` | CLI (same terminal) |
 | OpenAI Codex CLI | `Codex-Proxy.exe` / `launch-codex.ps1` | CLI (same terminal) |
 | Claude Code CLI | `ClaudeCode-Proxy.exe` / `launch-claude-code.ps1` | CLI (same terminal) |
-| Codex Desktop App | `Codex-App-Proxy.exe` / `launch-codex-app.ps1` | GUI (experimental) |
+| ChatGPT Desktop App (OpenAI.Codex) | `ChatGPT-Proxy.exe` / `launch-chatgpt.ps1` | GUI |
 | xAI Grok Build (TUI/CLI) | `GrokBuild-Proxy.exe` / `launch-grokbuild.ps1` | CLI (same terminal) |
 | Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` / `launch-claude-app.ps1` | GUI (**experimental**) |
 | xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` / `launch-grok-app.ps1` | GUI (**experimental**) |
@@ -42,6 +42,7 @@ Special characters in passwords such as `@`, `:`, `#`, `%` must be percent-encod
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-antigravity.ps1" -DryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-agy.ps1" -ReagyDryRun
+powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-chatgpt.ps1" -DryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-codex.ps1" -ReagyDryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-claude-code.ps1" -ReagyDryRun
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-grokbuild.ps1" -ReagyDryRun
@@ -57,6 +58,9 @@ DryRun verifies whether the proxy can actually complete an HTTP request, and pri
 
 # Antigravity CLI (agy)
 .\Agy-Proxy.exe
+
+# ChatGPT Desktop (MSIX OpenAI.Codex / ChatGPT.exe)
+.\ChatGPT-Proxy.exe
 
 # Codex CLI
 .\Codex-Proxy.exe
@@ -160,7 +164,7 @@ Or invoke the core script directly:
 
 - Only covers processes launched through this launcher.
 - After an in-app self-update (where the updater relaunches the app without `--proxy-server` or proxy env vars), simply run the corresponding `*-Proxy.exe` (or `_cmd-legacy\*.cmd`) again—it will automatically restart the unproxied process tree with the proxy applied.
-- Codex Desktop App includes Electron, a Rust backend, and a potentially persistent app-server daemon; support is **experimental**.
+- ChatGPT Desktop App (Microsoft Store / MSIX package `OpenAI.Codex`, executable `app\ChatGPT.exe`) is auto-discovered via `Get-AppxPackage` and the `AppModel\Repository\Packages` registry key, and launched via its App Execution Alias (`%LOCALAPPDATA%\Microsoft\WindowsApps\chatgpt-desktop.exe`) to avoid Windows `Access is denied` errors on direct `WindowsApps` execution. Relaunching restarts and injects its entire child process tree (including `codex.exe app-server` / `exec-server`) without touching the separate `codex-windows-sandbox-service.exe` system service.
 - Claude Desktop managed sessions, IDE extensions, and background agents may not inherit terminal environment variables; configure those via the app's own user settings or enterprise launcher.
 - Your proxy client must provide an HTTP/mixed port; if it only exposes SOCKS, enable an HTTP/mixed listener first.
 - **Claude App / Grok App are experimental GUI adapters**: not yet end-to-end verified against live desktop installations; the adapter only launches if the app is detected (or `-TargetPath` is given) and injects `HTTP(S)_PROXY`/`NO_PROXY` + Chromium `--proxy-server` + `ELECTRON_GET_USE_PROXY=1`. Whether the app honors them depends on its internal network stack—verify via `-DryRun` and your proxy client's connection logs.
@@ -198,7 +202,7 @@ Generated shortcuts:
 | Codex (Proxy) | `Codex-Proxy.exe` | Embedded `icons\codex.ico` |
 | Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | Embedded `icons\claude.ico` |
 | Grok Build (Proxy) | `GrokBuild-Proxy.exe` | Embedded `icons\grok.ico` |
-| Codex App (Proxy) | `Codex-App-Proxy.exe` | Embedded `icons\codex.ico` |
+| ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | Synced from `ChatGPT.exe` (fallback `icons\codex.ico`) |
 | Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | Embedded `icons\claude-gui.ico` |
 | Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | Embedded `icons\grok-gui.ico` |
 
@@ -227,7 +231,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Grok-Proxy-Test.ps1
 | `launch-proxy.ps1` | Core launcher: proxy resolution/probing, env injection, process launch, exit codes |
 | `reagy-args.ps1` | Shared `$args` splitter for wrapper scripts |
 | [reagy-targets.ps1](reagy-targets.ps1) | Target discovery (PATH, registry, shortcuts, package managers) & Win32 PE icon extractor |
-| `launch-antigravity.ps1` / `launch-codex-app.ps1` | GUI wrapper scripts |
+| `launch-antigravity.ps1` / `launch-chatgpt.ps1` | GUI wrapper scripts |
 | `launch-agy.ps1` / `launch-codex.ps1` / `launch-claude-code.ps1` / `launch-grokbuild.ps1` | CLI wrapper scripts |
 | `launch-claude-app.ps1` / `launch-grok-app.ps1` | Experimental GUI wrapper scripts (Claude / Grok desktop) |
 | `*-Proxy.exe` | Double-click entry launchers with embedded brand icons |

@@ -1,7 +1,7 @@
 @echo off
 setlocal
-set "script=%~dp0launch-codex-app.ps1"
-if not exist "%script%" set "script=%~dp0..\launch-codex-app.ps1"
+set "script=%~dp0launch-chatgpt.ps1"
+if not exist "%script%" set "script=%~dp0..\launch-chatgpt.ps1"
 if not exist "%script%" (
     echo Missing launcher script: "%script%"
     pause

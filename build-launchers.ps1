@@ -37,10 +37,10 @@ Write-Host ("Built bin\reagy-spawn.exe ({0} bytes)" -f (Get-Item $spawnOut).Leng
 $map = @(
     @{ Exe = 'Antigravity-Proxy.exe';  FallbackIcon = 'antigravity.ico'; IconSources = @('Antigravity') },
     @{ Exe = 'Agy-Proxy.exe';          FallbackIcon = 'antigravity.ico'; IconSources = @('AgyCli', 'Antigravity') },
-    @{ Exe = 'Codex-Proxy.exe';        FallbackIcon = 'codex.ico';       IconSources = @('CodexCli', 'CodexApp') },
+    @{ Exe = 'Codex-Proxy.exe';        FallbackIcon = 'codex.ico';       IconSources = @('CodexCli', 'ChatGPT') },
     @{ Exe = 'ClaudeCode-Proxy.exe';   FallbackIcon = 'claude.ico';      IconSources = @('ClaudeCode', 'ClaudeApp') },
     @{ Exe = 'GrokBuild-Proxy.exe';    FallbackIcon = 'grok.ico';        IconSources = @('GrokBuild', 'GrokApp') },
-    @{ Exe = 'Codex-App-Proxy.exe';    FallbackIcon = 'codex.ico';       IconSources = @('CodexApp') },
+    @{ Exe = 'ChatGPT-Proxy.exe';      FallbackIcon = 'codex.ico';       IconSources = @('ChatGPT') },
     @{ Exe = 'Claude-App-Proxy.exe';   FallbackIcon = 'claude-gui.ico';  IconSources = @('ClaudeApp') },
     @{ Exe = 'Grok-App-Proxy.exe';     FallbackIcon = 'grok-gui.ico';    IconSources = @('GrokApp') }
 )

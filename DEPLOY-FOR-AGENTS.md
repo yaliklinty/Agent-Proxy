@@ -178,7 +178,7 @@ Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue |
 | 目标的位置参数/裸 `--` 被吞或报 `AmbiguousParameter` | 旧版才有；本目录包装脚本已改为无 `param()` 解析（见 README §10），确认你用的是本目录脚本 |
 | GUI 提示 already running (exit 4) | 仅在显式传了 `-NoRestart` 时发生；默认再次运行会自动关闭无/异代理的旧进程树并带代理重拉 |
 | CLI 无法交互 | 不要用 `Start-Process`；本版本 CLI 默认同终端运行 |
-| Codex App 仍直连 | 实验性适配；检查 Electron、Rust 后端、app-server daemon 和 updater 是否绕过启动器 |
+| ChatGPT 桌面端无法启动或未发现 | 通过 `OpenAI.Codex` / `OpenAI.ChatGPT-Desktop` MSIX 包自动定位 `app\ChatGPT.exe`；若安装在非标准位置可传 `-TargetPath` |
 | Claude 后台 agents 不走代理 | 使用 `~/.claude/settings.json` 的 `env` 或官方企业启动器 |
 
 ## 10. 回滚
