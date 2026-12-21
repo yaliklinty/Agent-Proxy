@@ -95,10 +95,10 @@ You can also specify a proxy explicitly, overriding the config file:
 Gemini 1.29.2 exits when passed Chromium's `--proxy-server` switch. NetDetour can route Gemini's executable paths through a WFP rule with TUN and the Windows system proxy off.
 
 1. Install Gemini and [NetDetour 1.16](https://www.netdetour.com/download/). Select **Use WFP (experimental)** in the NetDetour installer.
-2. Start Clash Verge's local listener on `7897` or XSUS on `12450`.
+2. Start Clash Verge's local listener on `7897`.
 3. Extract the entire project and open `Gemini-Proxy.exe`. First run discovers Gemini, downloads and verifies the required tools, and applies Gemini-only rules. Approve the administrator prompt if Windows requests it.
 
-The relay binds to `127.0.0.1:17897` and prefers Clash Verge before falling back to XSUS. The NetDetour background service needs to run after setup. The launcher updates the Gemini rules it owns when the app moves to a new installation path. It preserves any configuration created outside the launcher.
+The relay binds to `127.0.0.1:17897` and uses Clash Verge as the upstream proxy. The NetDetour background service needs to run after setup. The launcher updates the Gemini rules it owns when the app moves to a new installation path. It preserves any configuration created outside the launcher.
 
 Open **Gemini Login (Proxy)** on the desktop or run `.\Gemini-Proxy.exe -LoginBrowser` to open an isolated Chrome or Edge profile for Gemini's authorization link. The local callback stays direct.
 
