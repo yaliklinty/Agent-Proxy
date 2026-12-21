@@ -41,6 +41,7 @@ $map = @(
     @{ Exe = 'ClaudeCode-Proxy.exe';   FallbackIcon = 'claude.ico';      IconSources = @('ClaudeCode', 'ClaudeApp') },
     @{ Exe = 'GrokBuild-Proxy.exe';    FallbackIcon = 'grok.ico';        IconSources = @('GrokBuild', 'GrokApp') },
     @{ Exe = 'ChatGPT-Proxy.exe';      FallbackIcon = 'codex.ico';       IconSources = @('ChatGPT') },
+    @{ Exe = 'Gemini-Proxy.exe';       FallbackIcon = 'gemini.ico';      IconSources = @('Gemini') },
     @{ Exe = 'Claude-App-Proxy.exe';   FallbackIcon = 'claude-gui.ico';  IconSources = @('ClaudeApp') },
     @{ Exe = 'Grok-App-Proxy.exe';     FallbackIcon = 'grok-gui.ico';    IconSources = @('GrokApp') }
 )

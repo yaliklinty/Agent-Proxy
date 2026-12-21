@@ -106,6 +106,33 @@ try {
     }
 
     Write-Host 'PASS: ChatGPT desktop target resolution and DryRun'
+    Write-Host 'RUN: Gemini Windows system proxy handling'
+
+    function Invoke-GeminiDryRun {
+        param([int]$ProxyEnable, [string]$RequestedProxy = $proxyUrl)
+        $geminiTestSystemProxy = 'http=127.0.0.1:1;https=' + $proxyUrl.Substring('http://'.Length)
+        function Get-ItemProperty {
+            [pscustomobject]@{
+                ProxyEnable = $ProxyEnable
+                ProxyServer = $geminiTestSystemProxy
+                ProxyOverride = 'localhost;127.0.0.1'
+            }
+        }
+        & (Join-Path $root 'launch-gemini.ps1') -ProxyUrl $RequestedProxy -NoProbe -DryRun -TargetPath $env:ComSpec --test-argument 6>&1
+    }
+
+    $geminiText = (Invoke-GeminiDryRun -ProxyEnable 1) -join $nl
+    Assert-True ($LASTEXITCODE -eq 0) "Gemini system proxy DryRun failed: $geminiText"
+    Assert-True ($geminiText -match '\[dry-run\] target\s+= Gemini \(Gui\)') 'Gemini was not resolved as a GUI target.'
+    Assert-True ($geminiText -match '\[system-proxy\]') 'Gemini did not select the system HTTPS proxy.'
+    Assert-True ($geminiText -match '\[dry-run\] args\s+= --test-argument') 'Gemini lost its target argument.'
+    Assert-True ($geminiText -notmatch '--proxy-server=|ELECTRON_GET_USE_PROXY') 'Gemini got an injected proxy setting.'
+    $geminiDisabled = (Invoke-GeminiDryRun -ProxyEnable 0) -join $nl
+    Assert-True ($LASTEXITCODE -eq 3 -and $geminiDisabled -match 'requires an existing Windows system proxy') 'Gemini accepted a process proxy while the system proxy was disabled.'
+    $geminiMismatch = (Invoke-GeminiDryRun -ProxyEnable 1 -RequestedProxy 'http://127.0.0.1:1') -join $nl
+    Assert-True ($LASTEXITCODE -eq 3 -and $geminiMismatch -match 'uses the Windows system proxy') "Gemini did not reject the mismatched endpoint as expected: $geminiMismatch"
+
+    Write-Host 'PASS: Gemini Windows system proxy handling'
     Write-Host 'RUN: experimental GUI adapters (Claude App / Grok App)'
 
     foreach ($case in @(

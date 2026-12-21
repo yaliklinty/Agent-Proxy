@@ -7,18 +7,19 @@
     CodexCli     - OpenAI Codex CLI (attached to the current console)
     ClaudeCode   - Claude Code CLI (attached to the current console)
     ChatGPT      - OpenAI ChatGPT desktop app (GUI)
+    Gemini       - Google Gemini desktop app (GUI)
     GrokBuild    - xAI Grok Build CLI/TUI (attached to the current console)
     ClaudeApp    - Claude desktop app (experimental GUI adapter)
     GrokApp      - Grok desktop app (experimental GUI adapter)
 
-  The launcher never changes machine/user proxy settings. GUI targets receive a
-  child-only environment through ProcessStartInfo; CLI targets temporarily set
-  and then restore the current process environment.
+  The launcher never changes machine/user proxy settings. Gemini uses the Windows
+  system proxy. Other GUI targets receive a child-only proxy environment; CLI
+  targets temporarily set and then restore the current process environment.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'ChatGPT', 'GrokBuild', 'ClaudeApp', 'GrokApp')]
+    [ValidateSet('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'ChatGPT', 'Gemini', 'GrokBuild', 'ClaudeApp', 'GrokApp')]
     [string]$Target,
 
     [string]$ProxyUrl = '',
@@ -304,14 +305,16 @@ function Get-ConfiguredProxy {
 }
 
 function Get-SystemProxy {
-    param([switch]$IncludeDisabled)
+    param([switch]$IncludeDisabled, [switch]$ForHttps)
     $regPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
     $reg = Get-ItemProperty -LiteralPath $regPath -ErrorAction SilentlyContinue
     if (-not $reg -or -not $reg.ProxyServer) { return $null }
     if (-not $IncludeDisabled -and $reg.ProxyEnable -ne 1) { return $null }
+    if ($ForHttps -and $reg.AutoConfigURL) { return $null }
     $server = [string]$reg.ProxyServer
     if ($server -match '=') {
-        $server = ($server -split ';' | Where-Object { $_ -match '^https?=' } | Select-Object -First 1) -replace '^https?=', ''
+        $schemePattern = if ($ForHttps) { '^https=' } else { '^https?=' }
+        $server = ($server -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -match $schemePattern } | Select-Object -First 1) -replace '^https?=', ''
     }
     try {
         $uri = ConvertTo-ProxyUri $server
@@ -336,9 +339,30 @@ function Get-ProxyFailureHint {
     return ' - the TCP port is not reachable; is the proxy client running?'
 }
 
+function Resolve-GeminiProxy {
+    $system = Get-SystemProxy -ForHttps
+    if (-not $system) {
+        throw 'Gemini desktop rejects per-process Chromium proxy switches. This launcher requires an existing Windows system proxy for HTTPS.'
+    }
+    $requested = if ($ProxyUrl) { ConvertTo-ProxyUri $ProxyUrl }
+        elseif ($Port -gt 0) { ConvertTo-ProxyUri ('{0}:{1}' -f $ProxyHost, $Port) }
+        elseif ($ConfigFile) { Get-ConfiguredProxy }
+    if ($NoAutoDetect -and -not $requested) {
+        throw 'No proxy was specified and auto-detection is disabled. For Gemini, specify an endpoint matching the Windows system proxy.'
+    }
+    if ($requested -and $requested -ne $system.Uri) {
+        throw "Gemini uses the Windows system proxy ($(Get-SafeProxyUrl $system.Uri)). Set the requested endpoint in your system proxy settings."
+    }
+    if (-not (Test-ProxyCandidate $system.Uri)) {
+        throw "Windows system proxy is not usable: $(Get-SafeProxyUrl $system.Uri)$(Get-ProxyFailureHint $system.Uri)"
+    }
+    return @{ Uri = $system.Uri; Source = 'system-proxy'; NoProxy = $system.NoProxy }
+}
+
 function Resolve-Proxy {
     if ($ProxyUrl -and $Port -gt 0) { throw 'Use either -ProxyUrl or -Port, not both.' }
     if ($Port -lt 0 -or $Port -gt 65535) { throw "Invalid port: $Port" }
+    if ($Target -eq 'Gemini') { return (Resolve-GeminiProxy) }
 
     if ($ProxyUrl) {
         $uri = ConvertTo-ProxyUri $ProxyUrl
@@ -434,6 +458,7 @@ function Resolve-Target {
         if ($Target -eq 'Antigravity') { throw 'Antigravity.exe not found. Install the desktop app or pass -TargetPath.' }
         if ($Target -eq 'AgyCli') { throw 'Antigravity CLI (agy.exe) was not found on PATH. Install it or pass -TargetPath.' }
         if ($Target -eq 'ChatGPT') { throw 'ChatGPT desktop app was not found. Install ChatGPT (Microsoft Store / OpenAI.Codex) or pass -TargetPath.' }
+        if ($Target -eq 'Gemini') { throw 'Gemini for Windows was not found. Install the desktop app or pass -TargetPath.' }
         if ($Target -eq 'ClaudeApp') { throw 'Claude desktop app was not found. This adapter is experimental; install Claude or pass -TargetPath.' }
         if ($Target -eq 'GrokApp') { throw 'Grok desktop app was not found. This adapter is experimental; install Grok or pass -TargetPath.' }
         if ($Target -eq 'GrokBuild') { throw 'Grok Build (grok.exe) was not found on PATH. Install Grok Build or pass -TargetPath.' }
@@ -445,7 +470,19 @@ function Resolve-Target {
 }
 
 function Test-IsGuiTarget {
-    return ($Target -in @('Antigravity', 'ChatGPT', 'ClaudeApp', 'GrokApp'))
+    return (Test-ReagyGuiTarget $Target)
+}
+
+function Test-UsesChromiumProxySwitch {
+    return ((Test-IsGuiTarget) -and $Target -ne 'Gemini' -and -not $NoChromiumProxy)
+}
+
+function Test-GuiProxyMatches {
+    param([hashtable]$Tree, [hashtable]$Proxy)
+    if ($Target -eq 'Gemini') { return $true }
+    if (-not (Test-UsesChromiumProxySwitch)) { return $false }
+    $expectedPattern = '(?:^|\s)"?' + [regex]::Escape('--proxy-server=' + $Proxy.SafeUrl) + '(?:"|\s|$)'
+    return (@($Tree.Main | Where-Object { $_.CommandLine -match $expectedPattern }).Count -gt 0)
 }
 
 function Get-ProcessParentMap {
@@ -468,6 +505,7 @@ function Get-ProcessParentMap {
 function Get-TargetProcessTree {
     param([string]$ExecutablePath)
     $targetPath = [IO.Path]::GetFullPath($ExecutablePath)
+    $geminiBuildPattern = if ($Target -eq 'Gemini') { Get-GeminiBuildPathPattern $targetPath }
     $procInfoMap = Get-ProcessParentMap
     $all = @(Get-Process -ErrorAction SilentlyContinue | ForEach-Object {
         $path = $null
@@ -484,7 +522,10 @@ function Get-TargetProcessTree {
         }
     })
 
-    $main = @($all | Where-Object { $_.Path -and [IO.Path]::GetFullPath($_.Path) -ieq $targetPath })
+    $main = @($all | Where-Object {
+        $_.Path -and ([IO.Path]::GetFullPath($_.Path) -ieq $targetPath -or
+            ($geminiBuildPattern -and $_.Path -match $geminiBuildPattern))
+    })
     if ($main.Count -eq 0) { return @{ Main = @(); Processes = @(); Ids = @() } }
 
     $ids = New-Object 'System.Collections.Generic.HashSet[int]'
@@ -557,6 +598,7 @@ function Stop-TargetTree {
 
 function New-ChildEnvironment {
     param([hashtable]$Proxy)
+    if ($Target -eq 'Gemini') { return @{} }
     $proxyValue = $Proxy.Uri.AbsoluteUri.TrimEnd('/')
     $envMap = @{}
     $envMap['HTTP_PROXY'] = $proxyValue
@@ -572,7 +614,7 @@ function New-ChildEnvironment {
     $envMap['WSS_PROXY'] = $proxyValue
     $envMap['ws_proxy'] = $proxyValue
     $envMap['wss_proxy'] = $proxyValue
-    if ($Target -in @('Antigravity', 'ChatGPT', 'ClaudeApp', 'GrokApp')) { $envMap['ELECTRON_GET_USE_PROXY'] = 'true' }
+    if (Test-IsGuiTarget) { $envMap['ELECTRON_GET_USE_PROXY'] = 'true' }
     return $envMap
 }
 
@@ -728,12 +770,13 @@ function Start-GuiTarget {
     if ([IO.Path]::GetExtension($launchPath) -ine '.exe') {
         throw 'GUI targets must be an .exe. Use a CLI target for scripts and command shims.'
     }
-    if ($Proxy.Uri.UserInfo -and -not $NoChromiumProxy) {
+    $useChromiumSwitch = Test-UsesChromiumProxySwitch
+    if ($Proxy.Uri.UserInfo -and $useChromiumSwitch) {
         Write-Log 'WARNING: Chromium proxy arguments omit credentials; use an unauthenticated local proxy for GUI targets.'
     }
 
     $argList = @()
-    if (-not $NoChromiumProxy) { $argList += ("--proxy-server={0}" -f $Proxy.SafeUrl) }
+    if ($useChromiumSwitch) { $argList += ("--proxy-server={0}" -f $Proxy.SafeUrl) }
     foreach ($arg in $TargetArgs) { $argList += [string]$arg }
     $argumentString = ($argList | ForEach-Object { Quote-WindowsArgument $_ }) -join ' '
     $workDir = Split-Path -Parent $launchPath
@@ -816,7 +859,7 @@ function Show-DryRun {
         [hashtable]$EnvironmentMap
     )
     $argList = @()
-    if ($TargetInfo.Kind -eq 'Gui' -and -not $NoChromiumProxy) { $argList += ("--proxy-server={0}" -f $Proxy.SafeUrl) }
+    if (Test-UsesChromiumProxySwitch) { $argList += ("--proxy-server={0}" -f $Proxy.SafeUrl) }
     foreach ($arg in $TargetArgs) { $argList += [string]$arg }
     $displayArgs = ($argList | ForEach-Object {
         Quote-WindowsArgument ($_ -replace [regex]::Escape($Proxy.Uri.AbsoluteUri), $Proxy.SafeUrl)
@@ -838,9 +881,7 @@ function Show-DryRun {
         Write-Host "[dry-run] running  = $($tree.Main.Count) matching process(es)"
         Write-Host "[dry-run] tree     = $($tree.Processes.Count) process(es) including children"
         if ($tree.Main.Count -gt 0) {
-            $expectedFlag = '--proxy-server=' + $Proxy.SafeUrl
-            $expectedPattern = '(?:^|\s)"?' + [regex]::Escape($expectedFlag) + '(?:"|\s|$)'
-            $sameProxyRunning = (-not $NoChromiumProxy) -and (@($tree.Main | Where-Object { $_.CommandLine -match $expectedPattern }).Count -gt 0)
+            $sameProxyRunning = Test-GuiProxyMatches -Tree $tree -Proxy $Proxy
             if ($Restart) {
                 Write-Host '[dry-run] restart  = would close only this target process tree'
             } elseif ($sameProxyRunning) {
@@ -878,14 +919,14 @@ try {
     if (Test-IsGuiTarget) {
         $tree = Get-TargetProcessTree $targetInfo.Path
         if ($tree.Main.Count -gt 0) {
-            $expectedFlag = '--proxy-server=' + $proxy['SafeUrl']
-            $expectedPattern = '(?:^|\s)"?' + [regex]::Escape($expectedFlag) + '(?:"|\s|$)'
-            $sameProxyRunning = (-not $NoChromiumProxy) -and (@($tree.Main | Where-Object { $_.CommandLine -match $expectedPattern }).Count -gt 0)
+            $sameProxyRunning = Test-GuiProxyMatches -Tree $tree -Proxy $proxy
 
             if (-not $DryRun) {
                 if ($Restart) {
                     Write-Log "$Target is already running; -Restart requested, restarting its process tree with $($proxy.SafeUrl)."
                     Stop-TargetTree -ExecutablePath $targetInfo.Path -TimeoutSec $RestartTimeoutSec
+                } elseif ($Target -eq 'Gemini') {
+                    Write-Log 'Gemini is already running; handing off to its existing instance.'
                 } elseif ($sameProxyRunning) {
                     Write-Log "$Target is already running with proxy $($proxy.SafeUrl); handing off to existing instance."
                 } else {

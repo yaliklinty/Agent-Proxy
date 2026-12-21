@@ -11,11 +11,12 @@
 | OpenAI Codex CLI | `Codex-Proxy.exe` / `launch-codex.ps1` | CLI，同终端 |
 | Claude Code CLI | `ClaudeCode-Proxy.exe` / `launch-claude-code.ps1` | CLI，同终端 |
 | ChatGPT 桌面端（OpenAI.Codex） | `ChatGPT-Proxy.exe` / `launch-chatgpt.ps1` | GUI |
+| Google Gemini 桌面版 | `Gemini-Proxy.exe` / `launch-gemini.ps1` | GUI，支持已有系统代理或已配置的 NetDetour WFP 规则 |
 | xAI Grok Build（TUI/CLI） | `GrokBuild-Proxy.exe` / `launch-grokbuild.ps1` | CLI，同终端 |
 | Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` / `launch-claude-app.ps1` | GUI，**实验性** |
 | xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` / `launch-grok-app.ps1` | GUI，**实验性** |
 
-> 本工具只向目标进程或进程树注入代理环境变量，不修改系统代理、用户环境变量、注册表、TUN 或计划任务，不需要管理员权限。
+> 常规目标通过进程参数和环境变量使用代理。Gemini 使用 NetDetour WFP 时，首次导入分流规则可能需要管理员确认，后续以普通用户权限运行。
 
 ## 1. 快速开始
 
@@ -62,6 +63,9 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 # ChatGPT 桌面版（MSIX OpenAI.Codex / ChatGPT.exe）
 .\ChatGPT-Proxy.exe
 
+# Gemini
+.\Gemini-Proxy.exe
+
 # Codex CLI
 .\Codex-Proxy.exe
 
@@ -85,6 +89,30 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 .\launch-claude-code.ps1 -ReagyProxyUrl http://127.0.0.1:7897
 .\launch-grokbuild.ps1 -ReagyProxyUrl http://127.0.0.1:7897
 ```
+
+### 1.4 Gemini 代理
+
+Gemini 1.29.2 遇到 Chromium `--proxy-server` 参数会退出。NetDetour WFP 可以按 Gemini 的可执行文件路径分流，Windows 系统代理和 TUN 可保持关闭。
+
+1. 安装 Gemini 和 [NetDetour 1.16](https://www.netdetour.com/download/)，安装 NetDetour 时勾选 **Use WFP (experimental)**。
+2. 启动 Clash Verge 的 `7897` 或 XSUS 的 `12450` 本地监听。
+3. 解压完整项目，双击 `Gemini-Proxy.exe`。启动器会自动定位 Gemini，在首次使用时下载并校验必要的官方工具，添加只匹配 Gemini 的分流规则。Windows 请求管理员权限时需要确认。
+
+本地转发只监听 `127.0.0.1:17897`，优先选 Clash Verge，失败后切到 XSUS。首次配置完成后，NetDetour 后台服务运行即可，界面可以关闭。Gemini 更新路径时，启动器会更新自己管理的规则；遇到已有的其他 NetDetour 配置会停下并保留配置。
+
+需要独立浏览器完成首次授权时，打开桌面的 **Gemini Login (Proxy)**，或运行 `.\Gemini-Proxy.exe -LoginBrowser`。在该 Chrome 或 Edge 窗口打开 Gemini 发起的 Google 授权链接。`localhost` 回调走本机。
+
+#### 已有 Windows 系统代理
+
+运行 `.\Gemini-Proxy.exe -SystemProxy` 时，启动器检查当前 Windows 用户已启用的固定 HTTPS 代理，检查通过后启动 Gemini。代理解析顺序仅适用于其他目标。
+
+已经使用 Windows 系统代理的用户可以在当前 Windows 用户下执行一次以下脚本，使 Gemini 的原生登录模块也读取系统代理：
+
+```powershell
+.\enable-gemini-login-proxy.ps1
+```
+
+脚本在 `%LOCALAPPDATA%\Google\Gemini\Config\sys_preferences.json` 中启用 `EnableProxyResolver`。完全退出 Gemini（包括托盘）后再启动，以应用该设置。登录和令牌刷新共用系统代理。参考 [Gemini 社区的登录问题说明](https://support.google.com/gemini/thread/481986845/windows-app-v1-27-4-v1-29-2-oauth-login-loop-behind-windows-system-proxy-6s-timeout?hl=en-AU)。
 
 ## 2. 代理解析顺序
 
@@ -188,7 +216,7 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 
 ```powershell
 .\install-shortcut.ps1 -All -InstalledOnly -SyncIcons -Force   # 仅对当前系统已检测到的目标创建快捷方式，并先同步官方图标
-.\install-shortcut.ps1 -All -Force                             # 8 个入口全部建好
+.\install-shortcut.ps1 -All -Force                             # 为所有入口创建快捷方式
 .\install-shortcut.ps1 -Target GrokBuild                       # 单个
 ```
 
@@ -204,6 +232,7 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 | Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | 入口 exe 内嵌 `icons\claude.ico`（官方 Claude logo） |
 | Grok Build (Proxy) | `GrokBuild-Proxy.exe` | 入口 exe 内嵌 `icons\grok.ico`（官方 Grok logo；`grok.exe` 本身没图标） |
 | ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | 入口 exe 自动同步 `ChatGPT.exe` 官方图标（兜底 `icons\codex.ico`） |
+| Gemini (Proxy) | `Gemini-Proxy.exe` | 入口 exe 自动同步 Gemini 图标（兜底 `icons\gemini.ico`） |
 | Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | 入口 exe 内嵌 `icons\claude-gui.ico`（角标小显示器） |
 | Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | 入口 exe 内嵌 `icons\grok-gui.ico`（角标小显示器） |
 
@@ -229,13 +258,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Restart-Tree-Test.p
 | `launch-proxy.ps1` | 通用核心：代理解析/验证、环境注入、启动、退出码 |
 | `reagy-args.ps1` | 包装脚本共用的 `$args` 解析器 |
 | `reagy-targets.ps1` | 各平台/注册表/快捷方式自动路径发现与 Win32 PE 官方图标提取 |
-| `launch-antigravity.ps1` / `launch-chatgpt.ps1` | GUI 包装脚本 |
+| `launch-antigravity.ps1` / `launch-chatgpt.ps1` / `launch-gemini.ps1` | GUI 包装脚本 |
+| `enable-gemini-login-proxy.ps1` | 为 Gemini 的原生登录和令牌刷新启用系统代理解析 |
 | `launch-agy.ps1` / `launch-codex.ps1` / `launch-claude-code.ps1` / `launch-grokbuild.ps1` | CLI 包装脚本 |
 | `launch-claude-app.ps1` / `launch-grok-app.ps1` | 实验性 GUI 包装脚本（Claude / Grok 桌面版） |
 | `*-Proxy.exe` | 双击入口：内嵌品牌图标的小启动器，转发 argv 到 `launch-*.ps1`，非 0 退出时 pause |
 | `bin\reagy-spawn.exe` | 无控制台 GUI 跳板：使桌面目标彻底脱离调用终端的控制台与进程组 |
-| `src\launchers\*.cs` | 上述 8 个入口 exe、共享 `ProxyEntry.cs` 与 `reagy-spawn.exe` 的 C# 源码 |
-| `build-launchers.ps1` | 用 csc 重新编译 `bin\reagy-spawn.exe` 与 8 个入口 exe |
+| `src\launchers\*.cs` | 入口 exe、共享 `ProxyEntry.cs` 与 `reagy-spawn.exe` 的 C# 源码 |
+| `build-launchers.ps1` | 用 csc 重新编译 `bin\reagy-spawn.exe` 与入口 exe |
 | `_cmd-legacy\` | 8 个目标的 `.cmd` 入口（保留兼容，可直接双击或在终端运行） |
 | `install-shortcut.ps1` | 建桌面快捷方式 |
 | `proxy-url.example.txt` | 代理配置示例 |

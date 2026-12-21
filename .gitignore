@@ -1,6 +1,7 @@
 # Local proxy overrides (may contain credentials)
 proxy-url.txt
 proxy-port.txt
+gemini-netdetour.local.npsx
 
 # Local legacy snapshot (kept locally only)
 original/

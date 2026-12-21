@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'GrokBuild', 'ChatGPT', 'ClaudeApp', 'GrokApp')]
+    [ValidateSet('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'GrokBuild', 'ChatGPT', 'Gemini', 'ClaudeApp', 'GrokApp')]
     [string]$Target = 'Antigravity',
     [string]$Name = '',
     [switch]$All,
@@ -30,6 +30,7 @@ $map = @{
     ClaudeCode  = @{ Entry = 'ClaudeCode-Proxy.exe';   DefaultName = 'Claude Code (Proxy)' }
     GrokBuild   = @{ Entry = 'GrokBuild-Proxy.exe';    DefaultName = 'Grok Build (Proxy)' }
     ChatGPT     = @{ Entry = 'ChatGPT-Proxy.exe';      DefaultName = 'ChatGPT (Proxy)' }
+    Gemini      = @{ Entry = 'Gemini-Proxy.exe';       DefaultName = 'Gemini (Proxy)' }
     ClaudeApp   = @{ Entry = 'Claude-App-Proxy.exe';   DefaultName = 'Claude Code GUI (Proxy)' }
     GrokApp     = @{ Entry = 'Grok-App-Proxy.exe';     DefaultName = 'Grok Build GUI (Proxy)' }
 }
@@ -81,7 +82,7 @@ function New-ProxyShortcut {
 }
 
 if ($All) {
-    foreach ($key in @('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'GrokBuild', 'ChatGPT', 'ClaudeApp', 'GrokApp')) {
+    foreach ($key in @('Antigravity', 'AgyCli', 'CodexCli', 'ClaudeCode', 'GrokBuild', 'ChatGPT', 'Gemini', 'ClaudeApp', 'GrokApp')) {
         New-ProxyShortcut -TargetName $key -ShortcutName '' -Overwrite:$Force
     }
     return

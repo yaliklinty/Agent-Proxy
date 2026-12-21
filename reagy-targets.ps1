@@ -126,6 +126,41 @@ function Find-ExecutableByName {
     } | Select-Object -First 1)
 }
 
+function Get-GeminiBuildPathPattern {
+    param([string]$ExecutablePath)
+    $buildDir = Split-Path -Parent $ExecutablePath
+    if ((Split-Path -Leaf $ExecutablePath) -ieq 'Gemini.exe' -and
+        (Split-Path -Leaf $buildDir) -match '^app-\d+(?:\.\d+){1,3}$') {
+        $installDir = Split-Path -Parent $buildDir
+        return '^' + [regex]::Escape($installDir) + '\\app-\d+(?:\.\d+){1,3}\\Gemini\.exe$'
+    }
+}
+
+function Find-GeminiExecutable {
+    # The root executable is an installer launcher. Target the versioned Electron
+    # executable so proxy switches reach it and we can find the running app.
+    $geminiExe = Join-Path $env:LOCALAPPDATA 'Google\Gemini\Gemini.exe'
+    if (-not (Test-Path -LiteralPath $geminiExe -PathType Leaf)) {
+        $geminiExe = Find-ExecutableByName -ExeNames @('Gemini.exe')
+    }
+    if (-not $geminiExe) { return }
+
+    $installDir = Split-Path -Parent $geminiExe
+    $build = Get-ChildItem -LiteralPath $installDir -Directory -Filter 'app-*' -ErrorAction SilentlyContinue |
+        ForEach-Object {
+            $version = $null
+            if ([version]::TryParse($_.Name.Substring(4), [ref]$version)) {
+                $exe = Join-Path $_.FullName 'Gemini.exe'
+                if ((Test-Path -LiteralPath $exe -PathType Leaf) -and
+                    (Test-Path -LiteralPath (Join-Path $_.FullName 'resources\app.asar') -PathType Leaf)) {
+                    [pscustomobject]@{ Version = $version; Path = $exe }
+                }
+            }
+        } | Sort-Object -Property Version -Descending | Select-Object -First 1
+    if ($build) { return $build.Path }
+    return $geminiExe
+}
+
 function Find-GuiExecutable {
     param([string]$TargetName = $Target)
     $programsDir = Join-Path $env:LOCALAPPDATA 'Programs'
@@ -141,6 +176,7 @@ function Find-GuiExecutable {
     $candidates = @()
     $exeNames = @()
     switch ($TargetName) {
+        'Gemini' { return (Find-GeminiExecutable) }
         'Antigravity' {
             $exeNames = @('Antigravity.exe')
             $candidates += @(
@@ -312,9 +348,14 @@ function Get-GuiLaunchExecutable {
     return $ExecutablePath
 }
 
+function Test-ReagyGuiTarget {
+    param([string]$TargetName)
+    return ($TargetName -in @('Antigravity', 'ChatGPT', 'Gemini', 'ClaudeApp', 'GrokApp'))
+}
+
 function Find-TargetExecutable {
     param([Parameter(Mandatory = $true)][string]$TargetName)
-    if ($TargetName -in @('Antigravity', 'ChatGPT', 'ClaudeApp', 'GrokApp')) {
+    if (Test-ReagyGuiTarget $TargetName) {
         return (Find-GuiExecutable -TargetName $TargetName)
     }
     return (Find-CliExecutable -TargetName $TargetName)

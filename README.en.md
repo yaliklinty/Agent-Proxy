@@ -11,11 +11,12 @@ A lightweight Windows per-process proxy launcher that separates **proxy resoluti
 | OpenAI Codex CLI | `Codex-Proxy.exe` / `launch-codex.ps1` | CLI (same terminal) |
 | Claude Code CLI | `ClaudeCode-Proxy.exe` / `launch-claude-code.ps1` | CLI (same terminal) |
 | ChatGPT Desktop App (OpenAI.Codex) | `ChatGPT-Proxy.exe` / `launch-chatgpt.ps1` | GUI |
+| Google Gemini Desktop | `Gemini-Proxy.exe` / `launch-gemini.ps1` | GUI, uses an active system proxy or configured NetDetour WFP rules |
 | xAI Grok Build (TUI/CLI) | `GrokBuild-Proxy.exe` / `launch-grokbuild.ps1` | CLI (same terminal) |
 | Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` / `launch-claude-app.ps1` | GUI (**experimental**) |
 | xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` / `launch-grok-app.ps1` | GUI (**experimental**) |
 
-> This tool only injects proxy environment variables into the target process or process tree. It never modifies Windows system proxy settings, user environment variables, the registry, TUN adapters, or scheduled tasks, and does not require administrator privileges.
+> Most targets receive proxy settings through process arguments and environment variables. Gemini's initial NetDetour WFP setup may require administrator approval. Subsequent launches run with standard user privileges.
 
 ## 1. Quick Start
 
@@ -62,6 +63,9 @@ DryRun verifies whether the proxy can actually complete an HTTP request, and pri
 # ChatGPT Desktop (MSIX OpenAI.Codex / ChatGPT.exe)
 .\ChatGPT-Proxy.exe
 
+# Gemini
+.\Gemini-Proxy.exe
+
 # Codex CLI
 .\Codex-Proxy.exe
 
@@ -85,6 +89,30 @@ You can also specify a proxy explicitly, overriding the config file:
 .\launch-claude-code.ps1 -ReagyProxyUrl http://127.0.0.1:7897
 .\launch-grokbuild.ps1 -ReagyProxyUrl http://127.0.0.1:7897
 ```
+
+### 1.4 Proxying Gemini
+
+Gemini 1.29.2 exits when passed Chromium's `--proxy-server` switch. NetDetour can route Gemini's executable paths through a WFP rule with TUN and the Windows system proxy off.
+
+1. Install Gemini and [NetDetour 1.16](https://www.netdetour.com/download/). Select **Use WFP (experimental)** in the NetDetour installer.
+2. Start Clash Verge's local listener on `7897` or XSUS on `12450`.
+3. Extract the entire project and open `Gemini-Proxy.exe`. First run discovers Gemini, downloads and verifies the required tools, and applies Gemini-only rules. Approve the administrator prompt if Windows requests it.
+
+The relay binds to `127.0.0.1:17897` and prefers Clash Verge before falling back to XSUS. The NetDetour background service needs to run after setup. The launcher updates the Gemini rules it owns when the app moves to a new installation path. It preserves any configuration created outside the launcher.
+
+Open **Gemini Login (Proxy)** on the desktop or run `.\Gemini-Proxy.exe -LoginBrowser` to open an isolated Chrome or Edge profile for Gemini's authorization link. The local callback stays direct.
+
+#### Using an existing Windows system proxy
+
+Run `.\Gemini-Proxy.exe -SystemProxy` to check the current user's fixed Windows proxy for HTTPS and launch Gemini. The proxy resolution order below applies to the other targets.
+
+If you already use the Windows system proxy, run this once as the Windows user who runs Gemini to enable proxy resolution for native sign-in:
+
+```powershell
+.\enable-gemini-login-proxy.ps1
+```
+
+This sets `EnableProxyResolver` in `%LOCALAPPDATA%\Google\Gemini\Config\sys_preferences.json`. Fully quit Gemini, including its tray process, and reopen it to apply the setting. Sign-in and token refreshes both use the Windows system proxy. See the [Gemini community report](https://support.google.com/gemini/thread/481986845/windows-app-v1-27-4-v1-29-2-oauth-login-loop-behind-windows-system-proxy-6s-timeout?hl=en-AU).
 
 ## 2. Proxy Resolution Order
 
@@ -203,6 +231,7 @@ Generated shortcuts:
 | Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | Embedded `icons\claude.ico` |
 | Grok Build (Proxy) | `GrokBuild-Proxy.exe` | Embedded `icons\grok.ico` |
 | ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | Synced from `ChatGPT.exe` (fallback `icons\codex.ico`) |
+| Gemini (Proxy) | `Gemini-Proxy.exe` | Synced from Gemini (fallback `icons\gemini.ico`) |
 | Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | Embedded `icons\claude-gui.ico` |
 | Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | Embedded `icons\grok-gui.ico` |
 
@@ -231,14 +260,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Grok-Proxy-Test.ps1
 | `launch-proxy.ps1` | Core launcher: proxy resolution/probing, env injection, process launch, exit codes |
 | `reagy-args.ps1` | Shared `$args` splitter for wrapper scripts |
 | [reagy-targets.ps1](reagy-targets.ps1) | Target discovery (PATH, registry, shortcuts, package managers) & Win32 PE icon extractor |
-| `launch-antigravity.ps1` / `launch-chatgpt.ps1` | GUI wrapper scripts |
+| `launch-antigravity.ps1` / `launch-chatgpt.ps1` / `launch-gemini.ps1` | GUI wrapper scripts |
+| `enable-gemini-login-proxy.ps1` | Enables Windows system proxy resolution for native Gemini sign-in and token refresh |
 | `launch-agy.ps1` / `launch-codex.ps1` / `launch-claude-code.ps1` / `launch-grokbuild.ps1` | CLI wrapper scripts |
 | `launch-claude-app.ps1` / `launch-grok-app.ps1` | Experimental GUI wrapper scripts (Claude / Grok desktop) |
 | `*-Proxy.exe` | Double-click entry launchers with embedded brand icons |
 | `bin\reagy-spawn.exe` | Console-less GUI trampoline to detach desktop apps from caller terminals |
-| `src\launchers\*.cs` | C# source for the 8 entry `.exe` launchers, shared `ProxyEntry.cs`, and `reagy-spawn.exe` |
-| `build-launchers.ps1` | Rebuilds `bin\reagy-spawn.exe` and all 8 entry `.exe` files via `csc.exe` |
-| `_cmd-legacy\` | Legacy `.cmd` wrappers for all 8 targets |
+| `src\launchers\*.cs` | C# source for the entry `.exe` launchers, shared `ProxyEntry.cs`, and `reagy-spawn.exe` |
+| `build-launchers.ps1` | Rebuilds `bin\reagy-spawn.exe` and all entry `.exe` files via `csc.exe` |
+| `_cmd-legacy\` | Legacy `.cmd` wrappers for the original 8 targets |
 | `install-shortcut.ps1` | Desktop shortcut generator |
 | `proxy-url.example.txt` | Example proxy configuration file |
 | `tests\*.ps1` | Automated test scripts (`Smoke`, `Restart-Tree`, `Detached-Gui`, `Grok-Proxy`) |
