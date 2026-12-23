@@ -149,7 +149,7 @@ try {
             $action = if ($apply) { 'apply Gemini-only rules' } else { 'reuse the applied Gemini rules' }
             Write-Host "Gemini: $gemini"
             Write-Host "NetDetour: would $action"
-            Write-Host 'Upstreams: Clash Verge 7897 and XSUS 12450'
+            Write-Host 'Upstreams: Clash Verge 7897 and the backup proxy 12450'
             exit 0
         }
 

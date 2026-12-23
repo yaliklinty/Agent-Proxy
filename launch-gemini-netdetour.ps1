@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'reagy-targets.ps1')
+. (Join-Path $PSScriptRoot 'gemini-relay-core.ps1')
 
 try {
     foreach ($name in @('ndetourd', 'ndtwfp')) {
@@ -29,7 +30,7 @@ try {
     if ($DryRun) {
         Write-Host "Gemini: $geminiPath"
         Write-Host "NetDetour profile: $NetDetourProfile"
-        Write-Host "Relay: 127.0.0.1:$port with Clash Verge 7897 and XSUS 12450"
+        Write-Host "Relay: 127.0.0.1:$port with Clash Verge 7897 and the backup proxy 12450"
         exit 0
     }
 
@@ -39,20 +40,25 @@ try {
     try {
         try { $locked = $startLock.WaitOne(15000) } catch [Threading.AbandonedMutexException] { $locked = $true }
         if (-not $locked) { throw 'Timed out waiting for the Gemini relay to start.' }
+        $relayExe = Join-Path $runtimeDir 'reagy-gemini-relay.exe'
         $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($listener) {
             $relay = Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)"
             $pattern = '(?:^|\s)-d\s+"' + [regex]::Escape($runtimeDir) + '"\s+-f\s+"([^"]+)"(?:\s|$)'
             $runningArgs = [regex]::Match([string]$relay.CommandLine, $pattern, 'IgnoreCase')
             $runningConfig = $runningArgs.Groups[1].Value
-            if ($listener.LocalAddress -ne '127.0.0.1' -or $relay.ExecutablePath -ine $mihomo -or -not $runningArgs.Success -or
+            if ($listener.LocalAddress -ne '127.0.0.1' -or $relay.ExecutablePath -notin @($relayExe, $mihomo) -or -not $runningArgs.Success -or
                 (-not (Test-Path -LiteralPath $runningConfig -PathType Leaf)) -or
                 [IO.File]::ReadAllText($runningConfig) -cne [IO.File]::ReadAllText($config)) {
                 throw "Port $port already belongs to another listener."
             }
+            if ($relay.ExecutablePath -ine $relayExe) {
+                Write-Warning 'Legacy Gemini relay detected. Sign out and back in to switch to the isolated relay.'
+            }
         } else {
+            Install-GeminiRelayCore -Source $mihomo -Destination $relayExe
             $relayArgs = '-d "' + $runtimeDir + '" -f "' + $config + '"'
-            $null = Start-Process -FilePath $mihomo -ArgumentList $relayArgs -WindowStyle Hidden -PassThru `
+            $null = Start-Process -FilePath $relayExe -ArgumentList $relayArgs -WindowStyle Hidden -PassThru `
                 -RedirectStandardOutput (Join-Path $runtimeDir 'relay.log') `
                 -RedirectStandardError (Join-Path $runtimeDir 'relay-error.log')
         }
@@ -64,7 +70,7 @@ try {
             if ($LASTEXITCODE -eq 0 -and $code -eq '204') { $ready = $true; break }
             Start-Sleep -Milliseconds 500
         }
-        if (-not $ready) { throw 'Gemini relay cannot reach Google. Start Clash Verge or XSUS in local proxy mode.' }
+        if (-not $ready) { throw 'Gemini relay cannot reach Google. Start Clash Verge or the backup proxy in local proxy mode.' }
     } finally {
         if ($locked) { $startLock.ReleaseMutex() }
         $startLock.Dispose()
