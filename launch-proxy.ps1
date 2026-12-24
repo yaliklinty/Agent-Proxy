@@ -485,6 +485,24 @@ function Test-GuiProxyMatches {
     return (@($Tree.Main | Where-Object { $_.CommandLine -match $expectedPattern }).Count -gt 0)
 }
 
+function Get-ChatGPTLaunchConflict {
+    param([hashtable]$Tree, [hashtable]$Proxy, [hashtable]$TargetInfo)
+    if ($Target -ne 'ChatGPT') { return }
+    $roots = @($Tree.Main | Where-Object {
+        $_.CommandLine -and $_.CommandLine -notmatch '(?:^|\s)"?--(?:type=|open-skydive\b)'
+    })
+    $matching = @($roots | Where-Object {
+        Test-GuiProxyMatches -Tree @{ Main = @($_) } -Proxy $Proxy
+    })
+    if ($matching.Count -gt 0 -and $matching.Count -lt $roots.Count) {
+        return 'Mixed ChatGPT instances detected.'
+    }
+    if ((Test-ChatGPTPackageAlias $targetInfo) -and
+        @($matching | Where-Object { $_.CommandLine -match '^\s*"?[^"]*\\chatgpt-desktop\.exe"?(?:\s|$)' }).Count) {
+        return 'Legacy ChatGPT proxy session detected. Fully quit ChatGPT once to switch launch modes.'
+    }
+}
+
 function Get-ProcessParentMap {
     # System.Diagnostics.Process has no ParentProcessId (not on Windows PowerShell
     # 5.1, not on .NET 10), so a Process-based tree walk silently sees zero children
@@ -678,6 +696,9 @@ public static class ReagyNativeLauncher
     private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetExitCodeProcess(IntPtr process, out uint code);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
     private const uint DETACHED_PROCESS = 0x00000008;
@@ -687,11 +708,16 @@ public static class ReagyNativeLauncher
 
     public static int StartDetached(string exe, string args, string workDir, string[] envEntries, int waitMs)
     {
+        return StartDetached(exe, args, workDir, envEntries, waitMs, exe);
+    }
+
+    public static int StartDetached(string exe, string args, string workDir, string[] envEntries, int waitMs, string argv0)
+    {
         STARTUPINFO si = new STARTUPINFO();
         si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
         PROCESS_INFORMATION pi;
 
-        string cmdLine = "\"" + exe + "\"";
+        string cmdLine = "\"" + argv0 + "\"";
         if (!string.IsNullOrEmpty(args)) { cmdLine += " " + args; }
 
         IntPtr envPtr = IntPtr.Zero;
@@ -722,7 +748,12 @@ public static class ReagyNativeLauncher
 
             try
             {
-                if (waitMs > 0) { WaitForSingleObject(pi.hProcess, (uint)waitMs); }
+                if (waitMs > 0 && WaitForSingleObject(pi.hProcess, (uint)waitMs) == 0 && argv0 != exe)
+                {
+                    uint code;
+                    if (!GetExitCodeProcess(pi.hProcess, out code)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+                    if (code != 0) { throw new InvalidOperationException("Target exited during startup with code " + code); }
+                }
                 return pi.dwProcessId;
             }
             finally
@@ -760,6 +791,13 @@ function Build-EnvironmentBlockEntries {
     return $entries.ToArray()
 }
 
+function Test-ChatGPTPackageAlias {
+    param([hashtable]$TargetInfo)
+    return ($Target -eq 'ChatGPT' -and
+        $TargetInfo.Path -match '\\WindowsApps\\OpenAI\.[^\\]+\\app\\ChatGPT\.exe$' -and
+        $TargetInfo.LaunchPath -match '\\WindowsApps\\(?:[^\\]+\\)?chatgpt-desktop\.exe$')
+}
+
 function Start-GuiTarget {
     param(
         [hashtable]$TargetInfo,
@@ -783,6 +821,14 @@ function Start-GuiTarget {
 
     Initialize-DetachedLauncher
     $envEntries = Build-EnvironmentBlockEntries $EnvironmentMap
+
+    # Resolve via the execution alias, but match the package activation command line.
+    if (Test-ChatGPTPackageAlias $TargetInfo) {
+        $packageDir = Split-Path -Parent $TargetInfo.Path
+        $childId = [ReagyNativeLauncher]::StartDetached($launchPath, $argumentString, $packageDir, $envEntries, 1000, $TargetInfo.Path)
+        Write-Log "Requested ChatGPT package launch pid=$childId"
+        return
+    }
 
     $tag = [guid]::NewGuid().ToString('N')
     $reqFile = Join-Path $env:TEMP ("reagy-spawn-$tag.req")
@@ -869,6 +915,9 @@ function Show-DryRun {
     Write-Host "[dry-run] path     = $($TargetInfo.Path)"
     if ($TargetInfo.LaunchPath -and ($TargetInfo.LaunchPath -ine $TargetInfo.Path)) {
         Write-Host "[dry-run] launch   = $($TargetInfo.LaunchPath)"
+        if (Test-ChatGPTPackageAlias $TargetInfo) {
+            Write-Host "[dry-run] argv0    = $($TargetInfo.Path)"
+        }
     }
     Write-Host "[dry-run] proxy    = $($Proxy.SafeUrl) [$($Proxy.Source)]"
     Write-Host "[dry-run] no_proxy = $($Proxy.NoProxy)"
@@ -884,6 +933,8 @@ function Show-DryRun {
             $sameProxyRunning = Test-GuiProxyMatches -Tree $tree -Proxy $Proxy
             if ($Restart) {
                 Write-Host '[dry-run] restart  = would close only this target process tree'
+            } elseif (($conflict = Get-ChatGPTLaunchConflict $tree $Proxy $TargetInfo)) {
+                Write-Host "[dry-run] blocked  = $conflict"
             } elseif ($sameProxyRunning) {
                 Write-Host '[dry-run] handoff  = would hand off to existing matching-proxy instance'
             } elseif (-not $NoRestart) {
@@ -927,6 +978,9 @@ try {
                     Stop-TargetTree -ExecutablePath $targetInfo.Path -TimeoutSec $RestartTimeoutSec
                 } elseif ($Target -eq 'Gemini') {
                     Write-Log 'Gemini is already running; handing off to its existing instance.'
+                } elseif (($conflict = Get-ChatGPTLaunchConflict $tree $proxy $targetInfo)) {
+                    Write-Log "$conflict Quit ChatGPT or use -Restart after saving work."
+                    exit 4
                 } elseif ($sameProxyRunning) {
                     Write-Log "$Target is already running with proxy $($proxy.SafeUrl); handing off to existing instance."
                 } else {
