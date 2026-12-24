@@ -2,25 +2,29 @@
 
 # Agent-Proxy (reagy) — Windows Per-Process Proxy Launcher
 
-A lightweight Windows per-process proxy launcher that separates **proxy resolution & HTTP probing** from **target launching**. It supports the following AI coding desktop apps and CLI tools:
+## 1. Quick Start
+
+Extract the entire project, keep your local proxy client running, and **double-click the matching `*-Proxy.exe`** to launch an installed app. For example, double-click `ChatGPT-Proxy.exe` for ChatGPT.
+
+The launcher detects your proxy automatically. You can usually skip configuration files, scripts, and manual checks.
 
 | Target | Entry | Mode |
 |---|---|---|
-| Google Antigravity Desktop | `Antigravity-Proxy.exe` / `launch-antigravity.ps1` | GUI |
-| Google Antigravity CLI (`agy`) | `Agy-Proxy.exe` / `launch-agy.ps1` | CLI (same terminal) |
-| OpenAI Codex CLI | `Codex-Proxy.exe` / `launch-codex.ps1` | CLI (same terminal) |
-| Claude Code CLI | `ClaudeCode-Proxy.exe` / `launch-claude-code.ps1` | CLI (same terminal) |
-| ChatGPT Desktop App (OpenAI.Codex) | `ChatGPT-Proxy.exe` / `launch-chatgpt.ps1` | GUI |
-| Google Gemini Desktop | `Gemini-Proxy.exe` / `launch-gemini.ps1` | GUI, uses an active system proxy or configured NetDetour WFP rules |
-| xAI Grok Build (TUI/CLI) | `GrokBuild-Proxy.exe` / `launch-grokbuild.ps1` | CLI (same terminal) |
-| Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` / `launch-claude-app.ps1` | GUI (**experimental**) |
-| xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` / `launch-grok-app.ps1` | GUI (**experimental**) |
+| Google Antigravity Desktop | `Antigravity-Proxy.exe` | GUI |
+| Google Antigravity CLI (`agy`) | `Agy-Proxy.exe` | CLI (same terminal) |
+| OpenAI Codex CLI | `Codex-Proxy.exe` | CLI (same terminal) |
+| Claude Code CLI | `ClaudeCode-Proxy.exe` | CLI (same terminal) |
+| ChatGPT Desktop App (OpenAI.Codex) | `ChatGPT-Proxy.exe` | GUI |
+| Google Gemini Desktop | `Gemini-Proxy.exe` | GUI |
+| xAI Grok Build (TUI/CLI) | `GrokBuild-Proxy.exe` | CLI (same terminal) |
+| Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` | GUI (**experimental**) |
+| xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` | GUI (**experimental**) |
 
-> Most targets receive proxy settings through process arguments and environment variables. Gemini's initial NetDetour WFP setup may require administrator approval. Subsequent launches run with standard user privileges.
+> Gemini requires NetDetour with WFP enabled by default. See the Gemini section below for first-time setup.
 
-## 1. Quick Start
 
-### 1.1 Configure Proxy
+<details>
+<summary>Optional: Set a proxy manually</summary>
 
 Using the **HTTP or mixed port** of your proxy client is recommended. Copy `proxy-url.example.txt` to `proxy-url.txt`, for example:
 
@@ -38,7 +42,10 @@ Special characters in passwords such as `@`, `:`, `#`, `%` must be percent-encod
 
 > Only HTTP/HTTPS proxies are supported; SOCKS is not supported (Claude Code officially does not support SOCKS either).
 
-### 1.2 DryRun Check (Does Not Launch Apps)
+</details>
+
+<details>
+<summary>Optional: Check connectivity without launching an app</summary>
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-antigravity.ps1" -DryRun
@@ -51,7 +58,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-grokbuild.ps1" -Re
 
 DryRun verifies whether the proxy can actually complete an HTTP request, and prints the target path, proxy source, injected environment keys, launch arguments, working directory, and (for GUI targets) the existing process tree size.
 
-### 1.3 Launch
+</details>
+
+<details>
+<summary>Optional: Launch from a terminal or pass proxy options</summary>
 
 ```powershell
 # Antigravity
@@ -90,7 +100,9 @@ You can also specify a proxy explicitly, overriding the config file:
 .\launch-grokbuild.ps1 -ReagyProxyUrl http://127.0.0.1:7897
 ```
 
-### 1.4 Proxying Gemini
+</details>
+
+### Proxying Gemini
 
 Gemini 1.29.2 exits when passed Chromium's `--proxy-server` switch. NetDetour can route Gemini's executable paths through a WFP rule with TUN and the Windows system proxy off.
 

@@ -2,25 +2,29 @@
 
 # Agent-Proxy (reagy) — Windows 单进程代理启动器
 
-轻量级 Windows 单进程代理启动器，将“代理解析与 HTTP 探测”和“目标程序启动”解耦，支持以下 AI 编程桌面端与 CLI 工具：
+## 1. 快速开始
+
+完整解压项目，保持本地代理客户端运行，**双击对应的 `*-Proxy.exe` 即可启动已安装的应用**。例如，打开 ChatGPT 就双击 `ChatGPT-Proxy.exe`。
+
+启动器会自动查找代理，通常无需创建配置文件、运行脚本或手动自检。
 
 | 目标 | 启动入口 | 模式 |
 |---|---|---|
-| Google Antigravity 桌面版 | `Antigravity-Proxy.exe` / `launch-antigravity.ps1` | GUI |
-| Google Antigravity CLI (`agy`) | `Agy-Proxy.exe` / `launch-agy.ps1` | CLI，同终端 |
-| OpenAI Codex CLI | `Codex-Proxy.exe` / `launch-codex.ps1` | CLI，同终端 |
-| Claude Code CLI | `ClaudeCode-Proxy.exe` / `launch-claude-code.ps1` | CLI，同终端 |
-| ChatGPT 桌面端（OpenAI.Codex） | `ChatGPT-Proxy.exe` / `launch-chatgpt.ps1` | GUI |
-| Google Gemini 桌面版 | `Gemini-Proxy.exe` / `launch-gemini.ps1` | GUI，支持已有系统代理或已配置的 NetDetour WFP 规则 |
-| xAI Grok Build（TUI/CLI） | `GrokBuild-Proxy.exe` / `launch-grokbuild.ps1` | CLI，同终端 |
-| Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` / `launch-claude-app.ps1` | GUI，**实验性** |
-| xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` / `launch-grok-app.ps1` | GUI，**实验性** |
+| Google Antigravity 桌面版 | `Antigravity-Proxy.exe` | GUI |
+| Google Antigravity CLI (`agy`) | `Agy-Proxy.exe` | CLI，同终端 |
+| OpenAI Codex CLI | `Codex-Proxy.exe` | CLI，同终端 |
+| Claude Code CLI | `ClaudeCode-Proxy.exe` | CLI，同终端 |
+| ChatGPT 桌面端（OpenAI.Codex） | `ChatGPT-Proxy.exe` | GUI |
+| Google Gemini 桌面版 | `Gemini-Proxy.exe` | GUI |
+| xAI Grok Build（TUI/CLI） | `GrokBuild-Proxy.exe` | CLI，同终端 |
+| Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` | GUI，**实验性** |
+| xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` | GUI，**实验性** |
 
-> 常规目标通过进程参数和环境变量使用代理。Gemini 使用 NetDetour WFP 时，首次导入分流规则可能需要管理员确认，后续以普通用户权限运行。
+> Gemini 默认需要安装 NetDetour 并启用 WFP，首次使用请看下方的 Gemini 代理说明。
 
-## 1. 快速开始
 
-### 1.1 配置代理
+<details>
+<summary>可选：手动指定代理</summary>
 
 推荐使用代理客户端的 **HTTP 或 mixed 端口**。把 `proxy-url.example.txt` 复制为 `proxy-url.txt`，例如：
 
@@ -38,7 +42,10 @@ http://username:password@127.0.0.1:7897
 
 > 当前版本只支持 HTTP/HTTPS 代理，不支持 SOCKS。Claude Code 官方也不支持 SOCKS。
 
-### 1.2 自检（不会启动应用）
+</details>
+
+<details>
+<summary>可选：检查代理连接（不会启动应用）</summary>
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-antigravity.ps1" -DryRun
@@ -51,7 +58,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ".\launch-grokbuild.ps1" -Re
 
 DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径、代理来源、环境变量键、启动参数、工作目录和（GUI）目标进程树大小。
 
-### 1.3 启动
+</details>
+
+<details>
+<summary>可选：从终端启动或传入代理参数</summary>
 
 ```powershell
 # Antigravity
@@ -90,7 +100,9 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 .\launch-grokbuild.ps1 -ReagyProxyUrl http://127.0.0.1:7897
 ```
 
-### 1.4 Gemini 代理
+</details>
+
+### Gemini 代理
 
 Gemini 1.29.2 遇到 Chromium `--proxy-server` 参数会退出。NetDetour WFP 可以按 Gemini 的可执行文件路径分流，Windows 系统代理和 TUN 可保持关闭。
 
