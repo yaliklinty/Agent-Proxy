@@ -28,20 +28,37 @@ $parsed = Convert-ReagyArgs -Arguments $args -ValueSwitches @{
 
 $forward = $parsed.Forward
 if ($parsed.TargetArgs.Count -gt 0) { $forward['TargetArgs'] = $parsed.TargetArgs }
-$localEntry = $forward.ContainsKey('NetDetour') -or $forward.ContainsKey('LoginBrowser') -or
-    ($forward.Count -eq 0) -or ($forward.Count -eq 1 -and $forward.ContainsKey('DryRun'))
-if ($localEntry -and -not $forward.ContainsKey('SystemProxy')) {
-    if (-not $forward.ContainsKey('NetDetour') -and -not $forward.ContainsKey('NetDetourProfile')) {
-        & (Join-Path $PSScriptRoot 'launch-gemini-relay.ps1') @forward
-        exit $LASTEXITCODE
+$system = $forward.ContainsKey('SystemProxy')
+$legacy = $forward.ContainsKey('NetDetour') -or $forward.ContainsKey('NetDetourProfile')
+$scriptName = 'launch-gemini-relay.ps1'
+$allowed = @('DryRun','LoginBrowser','MihomoPath')
+if ($system) {
+    if ($legacy -or $forward.ContainsKey('LoginBrowser') -or $forward.ContainsKey('MihomoPath')) {
+        Write-Host 'ERROR: -SystemProxy cannot be combined with a relay or login browser option.'
+        exit 2
     }
-    $forward.Remove('NetDetour')
-    $scriptName = if ($forward.ContainsKey('NetDetourProfile')) { 'launch-gemini-netdetour.ps1' } else { 'setup-gemini-netdetour.ps1' }
-    & (Join-Path $PSScriptRoot $scriptName) @forward
-    exit $LASTEXITCODE
+    $forward.Remove('SystemProxy')
+    $forward.Target = 'Gemini'
+    $scriptName = 'launch-proxy.ps1'
+} else {
+    if ($legacy) {
+        $forward.Remove('NetDetour')
+        $scriptName = 'setup-gemini-netdetour.ps1'
+        if ($forward.ContainsKey('NetDetourProfile')) {
+            if (!$forward.MihomoPath) { Write-Host 'ERROR: -NetDetourProfile requires -MihomoPath.'; exit 2 }
+            $allowed += 'NetDetourProfile'
+            $scriptName = 'launch-gemini-netdetour.ps1'
+        }
+    } elseif (!$forward.LoginBrowser) {
+        $allowed += @('Restart','NoRestart','RestartTimeoutSec')
+    }
+    foreach ($key in $forward.Keys) {
+        if ($key -notin $allowed) {
+            Write-Host "ERROR: -$key is unsupported in this Gemini mode. Use -SystemProxy explicitly for Windows proxy options."
+            exit 2
+        }
+    }
+    if ($forward.Restart -and $forward.NoRestart) { Write-Host 'ERROR: Choose -Restart or -NoRestart.'; exit 2 }
 }
-$forward.Remove('SystemProxy')
-$forward['Target'] = 'Gemini'
-
-& (Join-Path $PSScriptRoot 'launch-proxy.ps1') @forward
+& (Join-Path $PSScriptRoot $scriptName) @forward
 exit $LASTEXITCODE

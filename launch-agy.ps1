@@ -7,6 +7,7 @@
 . (Join-Path $PSScriptRoot 'reagy-args.ps1')
 
 $parsed = Convert-ReagyArgs -Arguments $args -ValueSwitches @{
+    '-ReagyWorkingDirectory' = 'WorkingDirectory'
     '-ReagyProxyUrl'        = 'ProxyUrl'
     '-ReagyPort'            = 'Port'
     '-ReagyProxyHost'       = 'ProxyHost'

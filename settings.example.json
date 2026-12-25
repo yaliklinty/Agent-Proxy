@@ -1,0 +1,6 @@
+{
+  "primary": 7897,
+  "backup": 12450,
+  "usePair": false,
+  "restartPolicy": "auto"
+}

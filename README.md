@@ -4,6 +4,10 @@
 
 ## 1. 快速开始
 
+**双击 `Agent-Proxy.exe` 打开管理工具。** 工具自动查找应用，可以选择 CLI 工作目录、查看运行状态和创建快捷方式。关闭窗口后管理工具退出，已启动的应用与按需运行的中转继续工作。
+
+便携包请完整解压到可写目录，保留 `runtime`。以下命令按源码目录编写。使用便携包时，脚本在 `runtime\` 内，启动器、`settings.json` 和固定代理文件在包根目录。编译、同步图标和测试需要源码。
+
 完整解压项目，保持本地代理客户端运行，**双击对应的 `*-Proxy.exe` 即可启动已安装的应用**。例如，打开 ChatGPT 就双击 `ChatGPT-Proxy.exe`。
 
 **不用 Gemini 桌面端，也不接入本地模型中枢网关（如 Magpie）？直接双击对应启动器即可开箱即用，无需打开「环境配置」，也无需安装 ProxiFyre。** 直接连接远程 API 不算本地网关。
@@ -19,6 +23,14 @@
 | xAI Grok Build（TUI/CLI） | `GrokBuild-Proxy.exe` | CLI，同终端 |
 | Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` | GUI，**实验性** |
 | xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` | GUI，**实验性** |
+
+### 检测、设置与迁移
+
+- 管理工具启动时仅检查本机。点击「联网检测」或双击 `环境检测.cmd` 才会通过代理测试 Google 和 ChatGPT，并检查识别到的本地模型接口。连接测试不能证明登录成功或所有流量都经过代理。分享问题时优先使用「复制脱敏报告」，报告含应用名称、状态和端口，不含路径、命令行或凭据。
+- 在「代理设置」调整本机主备端口，默认 7897、12450。Gemini 与网关中转使用 SOCKS5。勾选普通应用使用主备端口后，其他入口按顺序检查这两个 HTTP 或 mixed 端口，均不可用时停止。未勾选时保持原自动探测逻辑。已运行的中转如提示配置变化，请保存工作后注销并重新登录 Windows。
+- 重启策略默认为自动，可改为询问或保留旧实例。网关预检失败时保留旧窗口。显式 `-Restart` 仍会请求重启整个目标进程树。Gemini 默认复用运行中的实例，`-Restart`、`-NoRestart` 和 `-DryRun` 均不会切换到系统代理，系统代理参数须配合 `-SystemProxy`。
+- CLI 启动日志写入标准错误，标准输出留给目标程序。可以用 `-ReagyWorkingDirectory "D:\Projects"` 指定工作目录。右键菜单仅在用户主动添加时写入当前用户的 `Software\Classes\Directory\Background\shell`。在文件夹空白处右键，Windows 11 可能需要选择「显示更多选项」。
+- 升级前通过工具页移除本目录的菜单和快捷方式，导出主备端口和重启策略。在新目录导入后点击保存。保存时会保留上一份 `settings.json.bak`。固定代理文件可能含凭据，需单独迁移。检查更新仅按需查询 GitHub 正式发布标签，不自动安装。清理快捷方式和菜单不会卸载共享服务或驱动。
 
 ### 环境配置（仅 Gemini 桌面端默认模式或本地模型中枢网关需要）
 
@@ -151,7 +163,7 @@ $env:REAGY_GROKBUILD_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
 <summary>检测范围与排查</summary>
 
 - 运行 `.\sync-gateway-proxifyre.ps1 -Harness CodexCli` 可预览识别结果，不写配置。可将 `CodexCli` 换成 `ChatGPT`、`ClaudeCode` 等。无输出通常表示没有匹配的网关。
-- 仅检查 `localhost`、`127.0.0.1`、`[::1]` 上端口不低于 1024 的 HTTP(S) 地址，排除 7897、12450、17897。探测 `/v1/models` 或配置路径下的 `/models` 时不发送密钥、不跟随重定向。无法确认的接口、常见共享运行时和系统进程会跳过。
+- 仅检查 `localhost`、`127.0.0.1`、`[::1]` 上端口不低于 1024 的 HTTP(S) 地址，排除已配置的主备端口和 17897。探测 `/v1/models` 或配置路径下的 `/models` 时不发送密钥、不跟随重定向。无法确认的接口、常见共享运行时和系统进程会跳过。
 - Codex 支持单行字符串、`profile`、常见的 `-p` 和 `-c model_provider=...`。含多行字符串的 TOML 和直接通过 `-c` 覆盖地址的情况会跳过同步。Claude Code 的项目配置和组织策略未解析。启动器不会持续监控应用内的模型切换。
 
 </details>
@@ -192,9 +204,10 @@ Gemini 1.29.2 遇到 Chromium 的 `--proxy-server` 参数会退出。ProxiFyre �
 1. `-ProxyUrl`（CLI 包装脚本里是 `-ReagyProxyUrl`）
 2. `-Port`（兼容原脚本；CLI 里是 `-ReagyPort`）
 3. `proxy-url.txt`，其次兼容 `proxy-port.txt`
-4. 当前进程环境变量 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`
-5. Windows 当前用户系统代理
-6. 经过真实 HTTP 验证的常见本地端口
+4. 可选的 `settings.json` 主备端口（仅在 `usePair` 为 `true` 且允许自动探测时生效，失败即停止）
+5. 当前进程环境变量 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`
+6. Windows 当前用户系统代理
+7. 经过真实 HTTP 验证的常见本地端口
 
 与旧版不同：
 
@@ -279,11 +292,13 @@ Gemini 1.29.2 遇到 Chromium 的 `--proxy-server` 参数会退出。ProxiFyre �
 | `0` | 成功 |
 | `2` | 目标未找到、目标参数无效、用法错误（如 `-Restart` 用于 CLI、`-ProxyUrl` 与 `-Port` 冲突） |
 | `3` | 代理无效或不可用（含“端口监听但探测失败”） |
-| `4` | 传了 `-NoRestart` 时，GUI 目标已在运行（无代理或异代理实例） |
-| `5` | 启动失败 |
+| `4` | 保留旧实例、取消重启或检测到冲突 |
+| `5` | 网关预检、中转或应用启动失败 |
 | 其他 | CLI 目标自身的退出码 |
 
 ## 7. 快捷方式
+
+推荐直接在管理工具中创建。批量操作默认跳过同名项，`-Force` 会覆盖。使用 `-Target GeminiLogin` 单独创建登录浏览器快捷方式，使用 `-All -Remove` 清理指向本目录且名称、参数和描述仍匹配的默认快捷方式。
 
 ```powershell
 .\install-shortcut.ps1 -All -InstalledOnly -SyncIcons -Force   # 仅对当前系统已检测到的目标创建快捷方式，并先同步官方图标
@@ -312,6 +327,8 @@ Gemini 1.29.2 遇到 Chromium 的 `--proxy-server` 参数会退出。ProxiFyre �
 **注意**：所有 `.exe` 用 .NET Framework 的 `csc.exe` 编译，运行需要目标机器有 .NET Framework 4.x（Windows 10/11 自带）。改了 `launch-*.ps1` 不需要重新编译；改了图标或 C# 源码，跑一遍 `build-launchers.ps1`。
 
 ## 8. 自测
+
+源码目录下运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build-release.ps1` 生成 `dist\Agent-Proxy-Windows.zip`。用 `-Rebuild` 可先用内置图标重新编译启动器。再运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Portable-Test.ps1 -Manager` 检查解压布局、管理工具、主备切换、JSON 输出和网关失败保护。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Smoke-Test.ps1"

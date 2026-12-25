@@ -1,5 +1,6 @@
 param([switch]$Apply, [switch]$AutoStart)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\agent-settings.ps1"
 $file = Join-Path $env:ProgramFiles 'ProxiFyre\app-config.json'
 $apps = @('Gemini.exe','GeminiConnector.exe','GeminiAppLauncher.exe','GeminiCrashpadHandler.exe')
 $endpoint = '127.0.0.1:17897'
@@ -7,9 +8,7 @@ $service = Get-Service ProxiFyreService
 if ($service.StartType -eq 'Disabled') { throw 'ProxiFyreService is disabled. Enable it in services.msc before running setup.' }
 if (Test-Path -LiteralPath $file) {
     $config = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
-    $rule = @($config.proxies | Where-Object { $_.socks5ProxyEndpoint -eq $endpoint -and $_.enabled -ne $false })[0]
-    if (-not $rule -or 'TCP' -notin $rule.supportedProtocols -or 'UDP' -notin $rule.supportedProtocols -or
-        @($apps | Where-Object { $_ -notin $rule.appNames }).Count) {
+    if (!(Test-GeminiRules $config)) {
         throw "Existing ProxiFyre configuration preserved. Add TCP/UDP for $apps to $endpoint in ProxiFyre and restart its service."
     }
     if ($service.Status -eq 'Running' -and (!$AutoStart -or $service.StartType -eq 'Automatic')) { return }

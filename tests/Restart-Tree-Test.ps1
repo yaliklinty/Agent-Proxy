@@ -69,7 +69,7 @@ try {
     Write-Host 'PASS: -Restart closes the whole target process tree (main + children)'
 } finally {
     Stop-FakeProcess $fake
-    Get-Process -Name PING -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt (Get-Date).AddMinutes(-3) } | Stop-Process -Force -ErrorAction SilentlyContinue
+    # The fake process is the only process this test owns.
     Remove-Item -LiteralPath $fake -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $outLog -Force -ErrorAction SilentlyContinue
     New-Item -ItemType File -Path $stopFile -Force | Out-Null

@@ -6,6 +6,7 @@ param(
     [string[]]$TargetArgs = @()
 )
 
+. "$PSScriptRoot\agent-settings.ps1"
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'reagy-targets.ps1')
 
@@ -26,7 +27,8 @@ function Get-VerifiedTool {
     if ((Get-FileFingerprint $archive) -ne $Sha256) {
         $partial = $archive + '.download'
         try {
-            foreach ($port in @(7897, 12450)) {
+             $settings = Get-AgentSettings
+            foreach ($port in $settings.primary,$settings.backup) {
                 & $curl --fail --silent --show-error --location --max-redirs 5 --proto '=https' --proto-redir '=https' `
                     --connect-timeout 4 --max-time 180 --proxy "http://127.0.0.1:$port" --noproxy '__reagy_force_proxy__' --output $partial $Url
                 if ($LASTEXITCODE -ne 0) { continue }
@@ -35,7 +37,7 @@ function Get-VerifiedTool {
                 break
             }
             if ((Get-FileFingerprint $archive) -ne $Sha256) {
-                throw "Could not download $ToolName. Start the local proxy on 7897 or 12450 and try again."
+                throw "Could not download $ToolName. Start the local proxy on $($settings.primary) or $($settings.backup) and try again."
             }
         } finally {
             Remove-Item -LiteralPath $partial -Force -ErrorAction SilentlyContinue
@@ -149,7 +151,8 @@ try {
             $action = if ($apply) { 'apply Gemini-only rules' } else { 'reuse the applied Gemini rules' }
             Write-Host "Gemini: $gemini"
             Write-Host "NetDetour: would $action"
-            Write-Host 'Upstreams: Clash Verge 7897 and the backup proxy 12450'
+            $settings = Get-AgentSettings
+            Write-Host "SOCKS5 ports: $($settings.primary), $($settings.backup)"
             exit 0
         }
 
@@ -206,13 +209,13 @@ try {
     if ($apply) {
         try {
             $desktop = [Environment]::GetFolderPath('Desktop')
-            $entry = Join-Path $PSScriptRoot 'Gemini-Proxy.exe'
+            $entry = Join-Path $AgentRoot 'Gemini-Proxy.exe'
             if ($desktop -and (Test-Path -LiteralPath $entry -PathType Leaf)) {
                 $loginLink = Join-Path $desktop 'Gemini Login (Proxy).lnk'
                 if (-not (Test-Path -LiteralPath $loginLink)) {
                     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($loginLink)
                     $shortcut.TargetPath = $entry
-                    $shortcut.Arguments = '-LoginBrowser'
+                    $shortcut.Arguments = '-NetDetour -LoginBrowser'
                     $shortcut.WorkingDirectory = $PSScriptRoot
                     $shortcut.IconLocation = $entry + ',0'
                     $shortcut.Save()

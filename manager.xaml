@@ -1,0 +1,129 @@
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ Title="Agent-Proxy" Width="900" Height="680" MinWidth="820" MinHeight="590"
+ Background="#F5F7FB" Foreground="#192B40" FontFamily="Microsoft YaHei UI" FontSize="14"
+ WindowStartupLocation="CenterScreen" UseLayoutRounding="True">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#24445B"/><Setter Property="Background" Value="White"/>
+   <Setter Property="BorderBrush" Value="#D7E0EB"/><Setter Property="Padding" Value="14,7"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,8,0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Name="Box" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6"
+      Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#0D9488"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Opacity" Value=".74"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+   <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#08786E"/><Setter Property="BorderBrush" Value="#08786E"/>
+  </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Margin" Value="12,3"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#BCD0E5"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border Name="Tab" Background="Transparent" CornerRadius="7" Padding="16,12"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#233C55"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tab" Property="Background" Value="#214959"/><Setter Property="Foreground" Value="#91F5DD"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="8,6"/><Setter Property="BorderBrush" Value="#D7E0EB"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+ </Window.Resources>
+ <Grid Background="#F5F7FB">
+  <Grid.ColumnDefinitions><ColumnDefinition Width="182"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <DockPanel Background="#13273D">
+   <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,29,0,34">
+    <Viewbox Width="28" Height="28"><Canvas Width="32" Height="32">
+     <Path Stroke="#56E5C1" StrokeThickness="3.5" StrokeLineJoin="Round" Data="M5,24 L15,6 L26,24 Z"/>
+     <Ellipse Fill="#E6FFFA" Width="9" Height="9" Canvas.Left="11" Canvas.Top="1"/>
+     <Ellipse Fill="#56E5C1" Width="9" Height="9" Canvas.Left="0" Canvas.Top="20"/>
+     <Ellipse Fill="#56E5C1" Width="9" Height="9" Canvas.Left="22" Canvas.Top="20"/>
+    </Canvas></Viewbox>
+    <TextBlock Text="Agent-Proxy" Foreground="White" FontFamily="Segoe UI" FontWeight="SemiBold" FontSize="19" Margin="9,0,0,0"/>
+   </StackPanel>
+   <StackPanel DockPanel.Dock="Bottom" Margin="24,0,0,25">
+    <TextBlock Foreground="#9EB9CC" FontSize="12" Text="Windows  ·  进程代理"/>
+    <TextBlock Foreground="#9EB9CC" FontSize="12" Margin="0,5,0,0" Text="关闭面板后不驻留"/>
+   </StackPanel>
+   <StackPanel>
+    <RadioButton Name="AppsTab" IsChecked="True" Content="应用启动"/>
+    <RadioButton Name="HealthTab" Content="环境检测"/>
+    <RadioButton Name="ConfigTab" Content="代理设置"/>
+    <RadioButton Name="ToolsTab" Content="快捷方式与工具"/>
+   </StackPanel>
+  </DockPanel>
+  <Grid Grid.Column="1" Margin="26,24,26,16">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <TextBlock Name="TitleText" Text="应用启动" FontWeight="Bold" FontSize="23" Margin="0,0,0,16"/>
+   <DockPanel Name="Apps" Grid.Row="1">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,13">
+     <Button Name="Refresh" Content="刷新" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+     <Button Name="Folder" Content="选择目录" DockPanel.Dock="Right" Margin="8,0,0,0"/>
+     <TextBlock VerticalAlignment="Center" Text="CLI 工作目录   " Foreground="#52687E"/>
+     <TextBox Name="WorkDir" IsReadOnly="True" HorizontalScrollBarVisibility="Hidden"/>
+    </DockPanel>
+    <Border Background="White" CornerRadius="10" BorderBrush="#DFE6EF" BorderThickness="1">
+     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Name="AppList" Margin="16,4"/></ScrollViewer>
+    </Border>
+   </DockPanel>
+   <DockPanel Name="Health" Visibility="Collapsed" Grid.Row="1">
+    <TextBlock DockPanel.Dock="Top" Foreground="#52687E" TextWrapping="Wrap" Margin="0,0,0,14"
+     Text="本机检查不访问外网。联网检测通过代理访问 Google 和 ChatGPT，并核对已配置的本地模型接口。"/>
+    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+     <Button Name="Online" Content="联网检测" Style="{StaticResource Primary}"/>
+     <Button Name="Offline" Content="仅查本机"/><Button Name="CopyReport" Content="复制脱敏报告"/>
+     <Button Name="Setup" Content="环境配置…"/>
+    </WrapPanel>
+    <TextBox Name="Report" IsReadOnly="True" TextWrapping="Wrap" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+     TextBlock.LineHeight="26" Padding="16" Text="正在检查本机环境…"/>
+   </DockPanel>
+   <ScrollViewer Name="Config" Visibility="Collapsed" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+    <Border Background="White" Padding="22" CornerRadius="10" VerticalAlignment="Top">
+     <StackPanel>
+      <TextBlock Text="本机主备代理" FontSize="16" FontWeight="Bold"/>
+      <TextBlock Foreground="#52687E" TextWrapping="Wrap" Margin="0,9,0,16" Text="Gemini 和本地网关使用这两个 SOCKS5 端口。中转地址固定为 127.0.0.1:17897。"/>
+      <WrapPanel>
+       <TextBlock Text="主端口" VerticalAlignment="Center"/><TextBox Name="MainPort" Width="95" MaxLength="5" Margin="12,0,28,0"/>
+       <TextBlock Text="备用端口" VerticalAlignment="Center"/><TextBox Name="BackupPort" Width="95" MaxLength="5" Margin="12,0,0,0"/>
+      </WrapPanel>
+      <CheckBox Name="UsePair" Content="普通应用也按此顺序选择代理（需支持 HTTP 或 mixed）" Margin="0,19,0,8"/>
+      <TextBlock TextWrapping="Wrap" Foreground="#52687E" Text="未勾选时自动探测。命令行指定的代理和 proxy-url.txt、proxy-port.txt 始终优先，失败时不会切换出口。"/>
+      <Separator Margin="0,22"/>
+      <TextBlock Text="桌面应用正在使用其他代理时" FontSize="16" FontWeight="Bold"/>
+      <ComboBox Name="Policy" HorizontalAlignment="Left" Width="260" Padding="9,6" Margin="0,12,0,8">
+       <ComboBoxItem Content="自动重启（原有行为）"/><ComboBoxItem Content="重启前询问我"/><ComboBoxItem Content="保留旧实例并停止启动"/>
+      </ComboBox>
+      <TextBlock TextWrapping="Wrap" Foreground="#52687E" Text="自动重启可能结束子进程，请先保存工作。Gemini 默认保留运行中的实例。"/>
+      <WrapPanel Margin="0,25,0,0">
+       <Button Name="Save" Content="保存设置" Style="{StaticResource Primary}"/>
+       <Button Name="Defaults" Content="填入默认值"/><Button Name="Import" Content="导入设置…"/><Button Name="Export" Content="导出设置…"/>
+      </WrapPanel>
+     </StackPanel>
+    </Border>
+   </ScrollViewer>
+   <ScrollViewer Name="Tools" Visibility="Collapsed" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+    <Border Background="White" Padding="22" CornerRadius="10" VerticalAlignment="Top">
+     <StackPanel>
+      <TextBlock Text="桌面快捷方式" FontSize="16" FontWeight="Bold"/>
+      <TextBlock Text="仅为已检测到的应用创建，保留已有同名快捷方式。" Foreground="#52687E" Margin="0,8,0,14"/>
+      <WrapPanel><Button Name="Links" Content="创建桌面快捷方式" Style="{StaticResource Primary}"/><Button Name="Unlink" Content="移除本项目快捷方式"/><Button Name="Login" Content="Gemini 登录浏览器"/></WrapPanel>
+      <Separator Margin="0,20"/>
+      <TextBlock Text="资源管理器右键菜单" FontSize="16" FontWeight="Bold"/>
+      <TextBlock TextWrapping="Wrap" Text="在文件夹空白处右键选择 CLI。Windows 11 可能需要点“显示更多选项”。仅修改当前用户的菜单。" Foreground="#52687E" Margin="0,8,0,14"/>
+      <WrapPanel><Button Name="MenuOn" Content="添加已安装的 CLI"/><Button Name="MenuOff" Content="移除此目录的菜单"/></WrapPanel>
+      <Separator Margin="0,20"/>
+      <TextBlock Text="维护" FontSize="16" FontWeight="Bold"/>
+      <TextBlock TextWrapping="Wrap" Text="日志可能含访问记录，请优先分享环境检测中的脱敏报告。检查更新会连接 GitHub，不会自动安装。" Foreground="#52687E" Margin="0,8,0,14"/>
+      <WrapPanel><Button Name="Logs" Content="打开日志目录"/><Button Name="Update" Content="检查更新"/><Button Name="Releases" Content="发布页面 ↗"/></WrapPanel>
+     </StackPanel>
+    </Border>
+   </ScrollViewer>
+   <TextBlock Name="Status" Grid.Row="2" TextWrapping="Wrap" Margin="0,13,0,0" FontSize="13" Foreground="#436078" Text="正在检测已安装的应用…"/>
+  </Grid>
+ </Grid>
+</Window>

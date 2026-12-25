@@ -118,7 +118,7 @@ try {
                 ProxyOverride = 'localhost;127.0.0.1'
             }
         }
-        & (Join-Path $root 'launch-gemini.ps1') -ProxyUrl $RequestedProxy -NoProbe -DryRun -TargetPath $env:ComSpec --test-argument 6>&1
+        & (Join-Path $root 'launch-gemini.ps1') -SystemProxy -ProxyUrl $RequestedProxy -NoProbe -DryRun -TargetPath $env:ComSpec --test-argument 6>&1
     }
 
     $geminiText = (Invoke-GeminiDryRun -ProxyEnable 1) -join $nl
@@ -177,7 +177,7 @@ try {
         Set-Location -LiteralPath $env:TEMP
         $exe = Join-Path $root 'Codex-Proxy.exe'
         $exeLine = '"{0}" -ReagyProxyUrl {1} -ReagyNoProbe -ReagyDryRun -ReagyTargetPath "{2}" < NUL' -f $exe, $proxyUrl, $env:ComSpec
-        $output = & $env:ComSpec /d /c $exeLine 2>&1
+        $output = & $env:ComSpec /d /c $exeLine
         $exitCode = $LASTEXITCODE
         $text = $output -join $nl
         Assert-True ($exitCode -eq 0) "Codex-Proxy.exe workdir test failed with exit code $exitCode. Output: $text"
@@ -201,7 +201,7 @@ exit /b 7
     $oldNoProxy = [Environment]::GetEnvironmentVariable('NO_PROXY', 'Process')
     [Environment]::SetEnvironmentVariable('NO_PROXY', '127.*,192.168.*,10.*,*.corp.local,<local>', 'Process')
     try {
-        $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'launch-codex.ps1') -ReagyProxyUrl $proxyUrl -ReagyProbeUrl 'http://example.com/' -ReagyTargetPath $cmdPath 2>&1
+        $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'launch-codex.ps1') -ReagyProxyUrl $proxyUrl -ReagyProbeUrl 'http://example.com/' -ReagyTargetPath $cmdPath
         $exitCode = $LASTEXITCODE
         $text = $output -join $nl
         Assert-True ($exitCode -eq 7) "CLI exit code was not propagated: expected 7, got $exitCode. Output: $text"
@@ -243,7 +243,7 @@ exit 9
                 '-ReagyProxyUrl', $proxyUrl, '-ReagyProbeUrl', 'http://example.com/', '-ReagyTargetPath', $scriptPath
             )
             $invokeArgs += $case.Arguments
-            $output = & $powershell @invokeArgs 2>&1
+            $output = & $powershell @invokeArgs
             $exitCode = $LASTEXITCODE
             $text = $output -join $nl
             Assert-True ($exitCode -eq 9) "$($case.Wrapper) expected exit code 9, got $exitCode. Output: $text"
@@ -253,7 +253,7 @@ exit 9
         # stdin from NUL: the entry .exe pauses on failure, which would block the test.
         $exe = Join-Path $root 'Codex-Proxy.exe'
         $exeLine = '"{0}" -ReagyProxyUrl {1} -ReagyProbeUrl http://example.com/ -ReagyTargetPath "{2}" --model "o3 mini" < NUL' -f $exe, $proxyUrl, $scriptPath
-        $output = & $env:ComSpec /d /c $exeLine 2>&1
+        $output = & $env:ComSpec /d /c $exeLine
         $exitCode = $LASTEXITCODE
         $text = $output -join $nl
         Assert-True ($exitCode -eq 9) "Codex-Proxy.exe expected exit code 9, got $exitCode. Output: $text"
@@ -286,7 +286,7 @@ exit 9
     try {
         $env:ELECTRON_RUN_AS_NODE = '1'
         try {
-            $null = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'launch-antigravity.ps1') -ProxyUrl $proxyUrl -NoProbe -TargetPath $fakeGui /c ('set > ' + $dump) 2>&1
+            $null = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'launch-antigravity.ps1') -ProxyUrl $proxyUrl -NoProbe -TargetPath $fakeGui /c ('(set HTTPS_PROXY & set NO_PROXY & set ELECTRON_RUN_AS_NODE) > ' + $dump) 2>&1
         } finally {
             Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
         }
@@ -389,7 +389,7 @@ exit 9
     Write-Host 'PASS: GUI same-proxy handoff, unproxied/diff-proxy auto-restart (.exe & .cmd), -Restart, and -NoRestart'
     Write-Host 'RUN: invalid proxy rejection'
 
-    $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'launch-codex.ps1') -ReagyProxyUrl 'http://127.0.0.1:1' -ReagyProbeUrl 'http://example.com/' -ReagyTargetPath $env:ComSpec 2>&1
+    $output = & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'launch-codex.ps1') -ReagyProxyUrl 'http://127.0.0.1:1' -ReagyProbeUrl 'http://example.com/' -ReagyTargetPath $env:ComSpec
     $exitCode = $LASTEXITCODE
     Assert-True ($exitCode -eq 3) "Invalid proxy test expected exit code 3, got $exitCode. Output: $(($output -join $nl))"
 

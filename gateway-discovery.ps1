@@ -30,10 +30,12 @@ function Get-GatewayPorts([string[]]$Lines,[hashtable]$Endpoints = @{},[string]$
 
 function Get-LoopbackGatewayPort([string]$url,[hashtable]$Endpoints) {
     if (!$url) { return }
+    . "$PSScriptRoot\agent-settings.ps1"
+    $localSettings = Get-AgentSettings
     $u = $null
     if ([uri]::TryCreate($url,'Absolute',[ref]$u) -and $u.Scheme -in @('http','https') -and !$u.UserInfo -and
         $u.Host -in @('localhost','127.0.0.1','[::1]','[0000:0000:0000:0000:0000:0000:0000:0001]') -and $u.Port -ge 1024 -and
-        $u.Port -notin @(7897,12450,17897)) {
+        $u.Port -notin @($localSettings.primary,$localSettings.backup,17897)) {
         $Endpoints[$u.Port] = $u
         $u.Port
     }

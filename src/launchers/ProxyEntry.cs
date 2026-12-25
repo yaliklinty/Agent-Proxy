@@ -10,10 +10,11 @@ internal static class ProxyEntry
     {
         string dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string script = Path.Combine(dir, scriptName);
+        if (!File.Exists(script)) script = Path.Combine(dir, "runtime", scriptName);
         if (!File.Exists(script))
         {
             Console.Error.WriteLine("Missing launcher script: " + script);
-            if (!Console.IsInputRedirected) { Pause(); }
+            if (!Console.IsInputRedirected && !Console.IsOutputRedirected) { Pause(); }
             return 2;
         }
 
@@ -34,7 +35,7 @@ internal static class ProxyEntry
         {
             p.WaitForExit();
             int code = p.ExitCode;
-            if (code != 0 && !Console.IsInputRedirected)
+            if (code != 0 && !Console.IsInputRedirected && !Console.IsOutputRedirected)
             {
                 Pause();
             }
@@ -70,8 +71,8 @@ internal static class ProxyEntry
 
     private static void Pause()
     {
-        Console.WriteLine();
-        Console.WriteLine("Press any key to continue . . .");
+        Console.Error.WriteLine();
+        Console.Error.WriteLine("Press any key to continue . . .");
         try { Console.ReadKey(true); } catch { }
     }
 }

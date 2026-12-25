@@ -1,6 +1,9 @@
 [CmdletBinding()]
 param(
     [switch]$RelayOnly,
+    [switch]$Restart,
+    [switch]$NoRestart,
+    [ValidateRange(1,120)][int]$RestartTimeoutSec = 10,
     [switch]$GenericProbe,
     [string]$MihomoPath,
     [string]$NetDetourProfile,
@@ -13,8 +16,10 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'reagy-targets.ps1')
 . (Join-Path $PSScriptRoot 'gemini-relay-core.ps1')
 
+. "$PSScriptRoot\agent-settings.ps1"
 try {
-
+    $settings = Get-AgentSettings
+    $expectedConfig = Get-RelayConfigText $settings
     if (-not $RelayOnly) {
         $geminiPath = Find-TargetExecutable -TargetName Gemini
         if (-not $geminiPath) { throw 'Gemini for Windows was not found.' }
@@ -31,7 +36,8 @@ try {
     if ($DryRun) {
         Write-Host "Gemini: $geminiPath"
         if ($NetDetourProfile) { Write-Host "NetDetour profile: $NetDetourProfile" } else { Write-Host "ProxiFyre: Gemini TCP/UDP" }
-        Write-Host "Relay: 127.0.0.1:$port with Clash Verge 7897 and the backup proxy 12450"
+        Write-Host "Relay: 127.0.0.1:$port with SOCKS5 $($settings.primary) / $($settings.backup)"
+        if ($Restart) { Write-Host 'Restart: close the Gemini process tree after relay verification' }
         exit 0
     }
 
@@ -49,14 +55,20 @@ try {
             $runningArgs = [regex]::Match([string]$relay.CommandLine, $pattern, 'IgnoreCase')
             $runningConfig = $runningArgs.Groups[1].Value
             if ($listener.LocalAddress -ne '127.0.0.1' -or $relay.ExecutablePath -notin @($relayExe, $mihomo) -or -not $runningArgs.Success -or
-                (-not (Test-Path -LiteralPath $runningConfig -PathType Leaf)) -or
-                [IO.File]::ReadAllText($runningConfig) -cne [IO.File]::ReadAllText($config)) {
+                (-not (Test-Path -LiteralPath $runningConfig -PathType Leaf))) {
                 throw "Port $port already belongs to another listener."
+            }
+            if ([IO.File]::ReadAllText($runningConfig) -cne $expectedConfig) {
+                throw 'Relay settings changed. Sign out of Windows and back in before relaunching.'
             }
             if ($relay.ExecutablePath -ine $relayExe) {
                 Write-Warning 'Legacy Gemini relay detected. Sign out and back in to switch to the isolated relay.'
             }
         } else {
+            if ($settings.primary -ne 7897 -or $settings.backup -ne 12450) {
+                $config = Join-Path $runtimeDir "upstream-$($settings.primary)-$($settings.backup).yaml"
+                [IO.File]::WriteAllText($config,$expectedConfig,[Text.UTF8Encoding]::new($false))
+            }
             Install-GeminiRelayCore -Source $mihomo -Destination $relayExe
             $relayArgs = '-d "' + $runtimeDir + '" -f "' + $config + '"'
             $null = Start-Process -FilePath $relayExe -ArgumentList $relayArgs -WindowStyle Hidden -PassThru `
@@ -68,11 +80,11 @@ try {
         $ready = $false
         $probe = if ($RelayOnly -and !$GenericProbe) { 'https://chatgpt.com/backend-api/codex/models' } else { 'https://www.gstatic.com/generate_204' }
         for ($attempt = 0; $attempt -lt 8; $attempt++) {
-            $code = & $curl --proxy "socks5h://127.0.0.1:$port" --noproxy '__reagy_force_proxy__' --connect-timeout 2 --max-time 4 --silent --output NUL --write-out '%{http_code}' $probe
+            $code = & $curl -q --proxy "socks5h://127.0.0.1:$port" --noproxy '__reagy_force_proxy__' --connect-timeout 2 --max-time 4 --silent --output NUL --write-out '%{http_code}' $probe
             if ($LASTEXITCODE -eq 0 -and ($code -eq '204' -or ($RelayOnly -and $code -in @('200','401')))) { $ready = $true; break }
             Start-Sleep -Milliseconds 500
         }
-        if (-not $ready) { throw "Relay cannot reach $probe. Check Clash Verge or the backup proxy." }
+        if (-not $ready) { throw "Relay cannot reach $probe. Check local SOCKS5 ports $($settings.primary) and $($settings.backup)." }
     } finally {
         if ($locked) { $startLock.ReleaseMutex() }
         $startLock.Dispose()
@@ -95,7 +107,12 @@ try {
             Start-Process -FilePath $geminiPath -WorkingDirectory (Split-Path -Parent $geminiPath)
         } else {
             . "$PSScriptRoot\relay-process.ps1"
-            if (Get-Process Gemini -ErrorAction SilentlyContinue) {
+            if ($Restart) {
+                . "$PSScriptRoot\process-manager.ps1"
+                function Write-Log([string]$Message) { Write-Host $Message }
+                $Target = 'Gemini'
+                Stop-TargetTree -ExecutablePath $geminiPath -TimeoutSec $RestartTimeoutSec
+            } elseif (Get-Process Gemini -ErrorAction SilentlyContinue) {
                 Write-Warning 'Existing Gemini processes retain their original network settings. Quit from the tray once to apply the new environment.'
             }
             $null = [Diagnostics.Process]::Start((New-RelayProcess $geminiPath))

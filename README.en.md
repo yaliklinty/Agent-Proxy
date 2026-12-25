@@ -4,6 +4,16 @@
 
 ## 1. Quick Start
 
+Open **`Agent-Proxy.exe`** for a Chinese-language desktop manager with app discovery, a CLI working directory picker, diagnostics and shortcut management. Closing it leaves launched apps and any on-demand relay running. Independent launchers still work on their own.
+
+Extract the portable ZIP to a writable folder. Keep `runtime` intact. Script paths in this guide assume the source tree. In the ZIP, scripts live under `runtime\` and EXEs, `settings.json` and proxy override files live at the top level. Building, syncing icons and tests require the source tree.
+
+The manager runs local checks on opening. Use **联网检测** or `环境检测.cmd` for Google and ChatGPT probes via the proxy and checks of configured local model APIs. The shareable report includes app names, status and ports. It omits paths, credentials and command lines. A probe does not verify account access.
+
+Use **代理设置** for local primary and backup SOCKS5 ports (defaults 7897 and 12450). Enabling `usePair` also limits ordinary auto-discovery to these two ports in order, which must support HTTP or mixed traffic. Explicit proxies retain priority. If an active relay reports changed settings, save your work and sign out of Windows and back in. Choose automatic restart, ask first or preserve the running instance. Explicit `-Restart` takes precedence. Gemini uses the Windows proxy only with `-SystemProxy`.
+
+CLI launch logs go to stderr. Set a folder with `-ReagyWorkingDirectory "D:\Projects"`. Optional Explorer background menus use the current user's registry and may appear under “Show more options”. Remove menus and shortcuts from the tools page before moving the folder. Import your exported port and restart settings and save them in the new folder. Migrate fixed proxy files separately. The update button checks GitHub release tags on demand without installing anything.
+
 Extract the entire project, keep your local proxy client running, and **double-click the matching `*-Proxy.exe`** to launch an installed app. For example, double-click `ChatGPT-Proxy.exe` for ChatGPT.
 
 **If you use neither Gemini desktop nor a local model gateway such as Magpie, skip `环境配置.cmd` and launch your app directly.** Remote API endpoints alone do not require ProxiFyre.
@@ -192,9 +202,10 @@ From highest to lowest priority:
 1. `-ProxyUrl` (`-ReagyProxyUrl` in CLI wrapper scripts)
 2. `-Port` (legacy compatible; `-ReagyPort` in CLI wrappers)
 3. `proxy-url.txt`, falling back to `proxy-port.txt`
-4. Current process environment variables: `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`
-5. Windows current-user system proxy
-6. Common local ports verified via a real HTTP probe
+4. Optional primary and backup ports if auto-detection is enabled and `usePair` is true. Failure stops the launch.
+5. Current process environment variables `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`
+6. Windows current-user system proxy
+7. Common local ports verified via a real HTTP probe
 
 Key behaviors:
 
@@ -278,11 +289,13 @@ Log file: `%LOCALAPPDATA%\reagy\launcher.log` (automatically rotated to `.old` a
 | `0` | Success |
 | `2` | Target not found, invalid target arguments, or usage error |
 | `3` | Invalid or unreachable proxy (including listening port that fails HTTP probe) |
-| `4` | `-NoRestart` was passed while a GUI target is already running without matching proxy |
-| `5` | Launch failure |
+| `4` | Existing session preserved, restart declined or instance conflict |
+| `5` | Gateway, relay or launch failure |
 | Other | Native exit code returned by the CLI target |
 
 ## 7. Desktop Shortcuts & Icons
+
+Use `-All -InstalledOnly` to keep existing shortcuts and include Gemini Login when installed. Use `-Target GeminiLogin` for the login shortcut alone. Use `-All -Remove` to remove matching default shortcuts for the current folder.
 
 ```powershell
 .\install-shortcut.ps1 -All -InstalledOnly -SyncIcons -Force   # Create shortcuts only for detected targets and sync official icons
@@ -311,6 +324,8 @@ Generated shortcuts:
 **Build note:** All `.exe` binaries are compiled with .NET Framework `csc.exe` and run on Windows 10/11 out of the box (.NET Framework 4.x). Editing `launch-*.ps1` does not require rebuilding; rebuild with `.\build-launchers.ps1` only when changing icons or `src\launchers\*.cs`.
 
 ## 8. Self-Tests
+
+Run `build-release.ps1` to package the current launchers and scripts into `dist\Agent-Proxy-Windows.zip`. Use `-Rebuild` to recompile with bundled icons first. Run `tests\Portable-Test.ps1 -Manager` for isolated ZIP and manager checks.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\tests\Smoke-Test.ps1"

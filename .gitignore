@@ -16,3 +16,13 @@ original/
 *.bak
 .DS_Store
 Thumbs.db
+
+settings.json
+dist/
+*.local.npsx
+*.pdb
+*.pfx
+*.key
+*.pem
+.env
+.env.*

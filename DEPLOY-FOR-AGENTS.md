@@ -25,6 +25,8 @@ Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\Grok\Grok.exe')      # Grok 桌
 
 ## 2. 复制部署目录
 
+优先使用 `build-release.ps1` 生成的 `dist\Agent-Proxy-Windows.zip`。完整解压到可写目录，双击 `Agent-Proxy.exe` 管理应用。启动器与用户配置在根目录，以下源码示例中的脚本位于便携包的 `runtime\`。使用 `diagnostics.ps1 -Offline` 可只读检查本机。普通 CLI 启动日志写到 stderr。
+
 把整个 `reagy` 目录复制到目标机器，例如：
 
 ```text
@@ -183,4 +185,4 @@ Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue |
 
 ## 10. 回滚
 
-删除部署目录和桌面快捷方式即可。本工具没有修改系统代理、用户环境变量、注册表、TUN 或计划任务。
+先用管理工具移除本项目的快捷方式和可选的当前用户右键菜单，再备份用户设置并移除部署目录。普通启动不更改系统代理和 TUN。环境配置可能安装共享服务和驱动，并设置 ProxiFyre 自动启动。删除目录不会卸载这些组件，使用前请核实其他应用是否依赖它们。

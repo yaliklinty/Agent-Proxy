@@ -1,3 +1,4 @@
+. "$PSScriptRoot\..\gui-launcher.ps1"
 $ErrorActionPreference = 'Stop'
 $file = Join-Path (Split-Path $PSScriptRoot) 'launch-proxy.ps1'
 $errors = $null

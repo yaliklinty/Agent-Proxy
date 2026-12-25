@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$UseBundledIcons
+    [switch]$UseBundledIcons,
+    [switch]$SkipIconRefresh
 )
 
 # Rebuild the entry .exe launchers and the detached GUI spawner helper.
@@ -23,6 +24,13 @@ $csc = @(
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $csc) { throw 'csc.exe (.NET Framework 4.x) was not found.' }
 
+$manager = Join-Path $here 'Agent-Proxy.exe'
+$managerIcon = Join-Path $iconDir 'agent-proxy.ico'
+& "$srcDir\build-manager-icon.ps1" -Destination $managerIcon
+& $csc /nologo /target:winexe /platform:anycpu /r:System.Windows.Forms.dll /out:$manager /win32icon:$managerIcon "$srcDir\Agent-Proxy.exe.cs"
+if ($LASTEXITCODE -ne 0) { throw 'csc failed for Agent-Proxy.exe' }
+Write-Host 'Built Agent-Proxy.exe'
+
 $shared = Join-Path $srcDir 'ProxyEntry.cs'
 if (-not (Test-Path -LiteralPath $shared)) { throw "Missing shared source: $shared" }
 
@@ -34,31 +42,22 @@ $spawnOut = Join-Path $binDir 'reagy-spawn.exe'
 if ($LASTEXITCODE -ne 0) { throw 'csc failed for bin\reagy-spawn.exe' }
 Write-Host ("Built bin\reagy-spawn.exe ({0} bytes)" -f (Get-Item $spawnOut).Length)
 
-$map = @(
-    @{ Exe = 'Antigravity-Proxy.exe';  FallbackIcon = 'antigravity.ico'; IconSources = @('Antigravity') },
-    @{ Exe = 'Agy-Proxy.exe';          FallbackIcon = 'antigravity.ico'; IconSources = @('AgyCli', 'Antigravity') },
-    @{ Exe = 'Codex-Proxy.exe';        FallbackIcon = 'codex.ico';       IconSources = @('CodexCli', 'ChatGPT') },
-    @{ Exe = 'ClaudeCode-Proxy.exe';   FallbackIcon = 'claude.ico';      IconSources = @('ClaudeCode', 'ClaudeApp') },
-    @{ Exe = 'GrokBuild-Proxy.exe';    FallbackIcon = 'grok.ico';        IconSources = @('GrokBuild', 'GrokApp') },
-    @{ Exe = 'ChatGPT-Proxy.exe';      FallbackIcon = 'codex.ico';       IconSources = @('ChatGPT') },
-    @{ Exe = 'Gemini-Proxy.exe';       FallbackIcon = 'gemini.ico';      IconSources = @('Gemini') },
-    @{ Exe = 'Claude-App-Proxy.exe';   FallbackIcon = 'claude-gui.ico';  IconSources = @('ClaudeApp') },
-    @{ Exe = 'Grok-App-Proxy.exe';     FallbackIcon = 'grok-gui.ico';    IconSources = @('GrokApp') }
-)
+. "$PSScriptRoot\app-catalog.ps1"
+$map = $AgentApps.Values
 
 $tempIcons = New-Object System.Collections.Generic.List[string]
 try {
     foreach ($item in $map) {
-        $source = Join-Path $srcDir ($item.Exe + '.cs')
-        $fallbackIcon = Join-Path $iconDir $item.FallbackIcon
-        $out = Join-Path $here $item.Exe
+        $source = Join-Path $srcDir ($item.Entry + '.cs')
+        $fallbackIcon = Join-Path $iconDir $item.Icon
+        $out = Join-Path $here $item.Entry
         if (-not (Test-Path -LiteralPath $source)) { throw "Missing source: $source" }
         if (-not (Test-Path -LiteralPath $fallbackIcon)) { throw "Missing icon: $fallbackIcon" }
 
         $chosenIcon = $fallbackIcon
-        $iconOrigin = 'bundled:' + $item.FallbackIcon
+        $iconOrigin = 'bundled:' + $item.Icon
         if (-not $UseBundledIcons) {
-            foreach ($srcTarget in $item.IconSources) {
+            foreach ($srcTarget in $item.Sources) {
                 $targetExe = Find-TargetExecutable -TargetName $srcTarget
                 if (-not $targetExe) { continue }
                 $tmpIco = Join-Path $env:TEMP ('reagy-sync-icon-' + [guid]::NewGuid().ToString('N') + '.ico')
@@ -72,12 +71,12 @@ try {
         }
 
         & $csc /nologo /target:exe /platform:anycpu /out:$out /win32icon:$chosenIcon $shared $source
-        if ($LASTEXITCODE -ne 0) { throw "csc failed for $($item.Exe)" }
-        Write-Host ("Built {0} ({1} bytes) [{2}]" -f $item.Exe, (Get-Item $out).Length, $iconOrigin)
+        if ($LASTEXITCODE -ne 0) { throw "csc failed for $($item.Entry)" }
+        Write-Host ("Built {0} ({1} bytes) [{2}]" -f $item.Entry, (Get-Item $out).Length, $iconOrigin)
     }
 
     $ie4uinit = Join-Path $env:SystemRoot 'System32\ie4uinit.exe'
-    if (Test-Path -LiteralPath $ie4uinit -PathType Leaf) {
+    if (!$SkipIconRefresh -and (Test-Path -LiteralPath $ie4uinit -PathType Leaf)) {
         try { & $ie4uinit -show | Out-Null } catch { }
     }
 } finally {

@@ -84,7 +84,7 @@ try {
     )) {
         Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
         $cmdLine = '"{0}" -ProxyUrl {1} -NoProbe -TargetPath "{2}" "{3}"' -f $mode.Entry, $proxyUrl, $guiExe, $outFile
-        $cmdProc = Start-Process -FilePath $env:ComSpec -ArgumentList ('/k "' + $cmdLine + '"') -PassThru
+        $cmdProc = Start-Process -FilePath $env:ComSpec -WindowStyle Hidden -ArgumentList ('/k "' + $cmdLine + '"') -PassThru
         $cmdPid = $cmdProc.Id
 
         $deadline = (Get-Date).AddSeconds(10)

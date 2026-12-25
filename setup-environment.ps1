@@ -3,6 +3,8 @@ param([switch]$DryRun,[switch]$VerifyDownload)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\reagy-targets.ps1"
 . "$PSScriptRoot\gemini-relay-core.ps1"
+. "$PSScriptRoot\agent-settings.ps1"
+$settings = Get-AgentSettings
 $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
 $asset = switch ($arch) {
     'AMD64' { @('x64','4ffa415134d8ff3983b2cfa594bf7c2460751a97f19cdf7b7d4b7d7f401e5d7e','amd64-compatible','EF7DD4DFD66A3C0F89325B6A69A946CA0962F5419C2E35DF70D64647CDE5DC6A') }
@@ -11,7 +13,7 @@ $asset = switch ($arch) {
     default { throw "Unsupported Windows architecture: $arch" }
 }
 function Save-VerifiedRelease($url,$dest,$hash) {
-    $routes = @(@("https://gh-proxy.com/$url",'','45'),@($url,'http://127.0.0.1:7897','120'),@($url,'http://127.0.0.1:12450','120'),@($url,'','120'))
+    $routes = @(@("https://gh-proxy.com/$url",'','45'),@($url,"http://127.0.0.1:$($settings.primary)",'120'),@($url,"http://127.0.0.1:$($settings.backup)",'120'),@($url,'','120'))
     foreach ($route in $routes) {
         $via = if ($route[1]) { @('--proxy',$route[1],'--noproxy','__force_proxy__') } else { @('--noproxy','*') }
         Write-Host "Downloading $($route[0]) $($route[1])"
@@ -61,7 +63,7 @@ try {
         } finally { $archive.Dispose() }
     }
     & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\launch-gemini-relay.ps1" -RelayOnly -GenericProbe
-    if ($LASTEXITCODE) { throw 'Relay unavailable. Start a local SOCKS5 proxy on 7897 or 12450 and retry.' }
+    if ($LASTEXITCODE) { throw "Relay unavailable. Start a local SOCKS5 proxy on $($settings.primary) or $($settings.backup) and retry." }
     & "$PSScriptRoot\setup-gemini-proxifyre.ps1" -AutoStart
     Write-Host 'ProxiFyreService: Running / Automatic (Windows startup)'
     Write-Host 'Ready: ProxiFyre + 127.0.0.1:17897. Start your app with its proxy launcher.' -ForegroundColor Green
