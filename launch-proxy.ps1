@@ -1039,16 +1039,17 @@ try {
                 }
             }
         } catch { Write-Log "Gateway discovery skipped: $($_.Exception.Message)" }
+        if ($gatewayExe -or $plan) {
+            & (Join-Path $PSScriptRoot 'launch-gemini-relay.ps1') -RelayOnly -GenericProbe:($Target -notin @('ChatGPT','CodexCli'))
+            if ($LASTEXITCODE -ne 0) { throw 'Model gateway relay failed.' }
+            Start-GatewayProxyService
+        }
         if ($gatewayExe) {
-            if ((Get-Service ProxiFyreService).Status -ne 'Running') { throw 'Start ProxiFyreService for the model gateway.' }
             Start-RegisteredGateway $gatewayExe $endpoint $Target
             $plan = & $syncFile @selection
             if (!$plan -or $gatewayExe -ne $plan.Listener -or $gatewayExe -notin $plan.Paths) { throw 'Could not verify the configured gateway.' }
         }
         if ($plan) {
-            if ((Get-Service ProxiFyreService).Status -ne 'Running') { throw 'Start ProxiFyreService for the model gateway.' }
-            & (Join-Path $PSScriptRoot 'launch-gemini-relay.ps1') -RelayOnly -GenericProbe:($Target -notin @('ChatGPT','CodexCli'))
-            if ($LASTEXITCODE -ne 0) { throw 'Model gateway relay failed.' }
             if ($plan.Changed) {
                 Write-Log "Updating ProxiFyre gateway paths: $($plan.Paths -join ', ')"
                 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'

@@ -23,7 +23,7 @@ Extract the entire project, keep your local proxy client running, and **double-c
 ### Optional environment setup for Gemini desktop and local model gateways
 
 1. Start a local SOCKS5 proxy on `7897` or `12450`. Double-click **`环境配置.cmd`** in the project folder and approve elevation when prompted.
-2. Wait for `Ready`. Setup reuses existing components, installs [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) and Windows Packet Filter when needed, prepares Mihomo and checks connectivity. It stops on incompatible configuration without overwriting it. If prompted to reboot, run setup again afterwards.
+2. Wait for `Ready`. Setup reuses existing components, installs [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) and Windows Packet Filter when needed, prepares Mihomo and checks connectivity. It stops on incompatible configuration without overwriting it. If prompted to reboot, run setup again afterwards. Once the service is running, setup sets `ProxiFyreService` to Automatic. If disabled, enable it manually in `services.msc` first. Only the background service starts at boot. The launcher starts the Mihomo relay on demand.
 3. Open `Gemini-Proxy.exe` for [Gemini](#proxying-gemini). [Local gateways](#local-gateway) do not require Gemini. Eligible standalone gateways need a manual start only for registration.
 
 Downloads try the third-party accelerator `gh-proxy.com` first, then GitHub via local proxies and directly on failure or SHA-256 mismatch. Only files matching pinned hashes are used. The official installer may need internet access for dependencies. Setup does not install your upstream proxy client, change Windows proxy settings or enable TUN.

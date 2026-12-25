@@ -23,7 +23,7 @@
 ### 环境配置（仅 Gemini 桌面端默认模式或本地模型中枢网关需要）
 
 1. 启动本地 SOCKS5 代理，监听 `7897` 或 `12450`。首次使用双击项目根目录的 **`环境配置.cmd`**，按提示确认管理员权限。
-2. 等待窗口显示 `Ready`。脚本复用已有组件，按需安装 [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) 和 Windows Packet Filter，准备 Mihomo 中转并测试连通性。已有配置不兼容时会停止并保留原文件。若安装器提示重启，重启后再运行一次。
+2. 等待窗口显示 `Ready`。脚本复用已有组件，按需安装 [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) 和 Windows Packet Filter，准备 Mihomo 中转并测试连通性。已有配置不兼容时会停止并保留原文件。若安装器提示重启，重启后再运行一次。 服务正常运行后，脚本会将 `ProxiFyreService` 的启动类型设为「自动」。已禁用的服务需先在 `services.msc` 中手动启用。开机时仅启动后台服务，Mihomo 中转仍由启动器按需启动。
 3. 使用 [Gemini](#gemini-代理) 时打开 `Gemini-Proxy.exe`。使用[本地网关](#local-gateway)时无需安装 Gemini。符合条件的独立网关只需首次手动启动。
 
 下载优先使用第三方 GitHub 加速站 `gh-proxy.com`，失败或 SHA-256 不匹配时改用 GitHub 官方地址，依次尝试本地代理和直连。仅使用与脚本内固定哈希一致的文件。官方安装器仍需联网获取缺少的依赖。环境配置不会安装上游代理客户端、修改系统代理或开启 TUN。

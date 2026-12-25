@@ -62,7 +62,8 @@ try {
     }
     & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\launch-gemini-relay.ps1" -RelayOnly -GenericProbe
     if ($LASTEXITCODE) { throw 'Relay unavailable. Start a local SOCKS5 proxy on 7897 or 12450 and retry.' }
-    & "$PSScriptRoot\setup-gemini-proxifyre.ps1"
+    & "$PSScriptRoot\setup-gemini-proxifyre.ps1" -AutoStart
+    Write-Host 'ProxiFyreService: Running / Automatic (Windows startup)'
     Write-Host 'Ready: ProxiFyre + 127.0.0.1:17897. Start your app with its proxy launcher.' -ForegroundColor Green
 } finally {
     foreach ($path in @($exe,$zip,$temp)) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }

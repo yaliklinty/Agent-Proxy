@@ -71,6 +71,22 @@ function Get-RegisteredGateway([uri]$Endpoint,[string]$Harness,[string]$RuleFile
     if ((Test-Path -LiteralPath $exe -PathType Leaf) -and (Get-FileHash -LiteralPath $exe).Hash -eq $record.Hash) { return $exe }
 }
 
+function Start-GatewayProxyService {
+    $service = Get-Service ProxiFyreService -ErrorAction SilentlyContinue
+    if (!$service) { throw 'ProxiFyre is missing. Run environment setup first.' }
+    if ($service.Status -eq 'Running') { return }
+    if ($service.StartType -eq 'Disabled') { throw 'ProxiFyreService is disabled. Check Windows Services.' }
+    if ($service.Status -eq 'StopPending') { $service.WaitForStatus('Stopped',[TimeSpan]::FromSeconds(15)) }
+    if ($service.Status -eq 'Stopped') {
+        Write-Host 'Starting ProxiFyreService. Windows may request administrator permission.'
+        $p = Start-Process -FilePath "$env:SystemRoot\System32\sc.exe" -ArgumentList 'start ProxiFyreService' -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+        if ($p.ExitCode -notin @(0,1056)) { throw "ProxiFyreService start failed (Windows error $($p.ExitCode)). Check NDISRD and app-config.json." }
+    }
+    $service.WaitForStatus('Running',[TimeSpan]::FromSeconds(20))
+    Start-Sleep -Seconds 2
+    if ((Get-Service ProxiFyreService).Status -ne 'Running') { throw 'ProxiFyreService exited after startup. Check the ProxiFyre logs.' }
+}
+
 function Start-RegisteredGateway([string]$Exe,[uri]$Endpoint,[string]$Harness) {
     $gate = [Threading.Mutex]::new($false,"Local\AgentProxy-Gateway-$($Endpoint.Port)")
     $held = $false
@@ -79,8 +95,6 @@ function Start-RegisteredGateway([string]$Exe,[uri]$Endpoint,[string]$Harness) {
         if (!$held) { throw 'Gateway startup is already in progress.' }
         if (Get-NetTCPConnection -State Listen -LocalPort $Endpoint.Port -ErrorAction SilentlyContinue) { return }
         if (!(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe)) {
-            & "$PSScriptRoot\launch-gemini-relay.ps1" -RelayOnly -GenericProbe:($Harness -notin @('ChatGPT','CodexCli'))
-            if ($LASTEXITCODE) { throw 'Cannot start the gateway relay.' }
             $info = New-RelayProcess $Exe
             if ([IO.Path]::GetFileName($Exe) -eq 'magpie.exe') { $info.Arguments = 'tray' }
             $null = [Diagnostics.Process]::Start($info)
