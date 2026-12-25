@@ -6,7 +6,7 @@
 
 完整解压项目，保持本地代理客户端运行，**双击对应的 `*-Proxy.exe` 即可启动已安装的应用**。例如，打开 ChatGPT 就双击 `ChatGPT-Proxy.exe`。
 
-启动器会自动查找代理，通常无需创建配置文件、运行脚本或手动自检。
+**不用 Gemini 桌面端，也不接入本地模型中枢网关（如 Magpie）？直接双击对应启动器即可开箱即用，无需打开「环境配置」，也无需安装 ProxiFyre。** 直接连接远程 API 不算本地网关。
 
 | 目标 | 启动入口 | 模式 |
 |---|---|---|
@@ -20,7 +20,13 @@
 | Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` | GUI，**实验性** |
 | xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` | GUI，**实验性** |
 
-> **需要安装 ProxiFyre 吗？** 除 Gemini 默认入口外，直接使用官方服务或远程 API 时都不需要。使用 Magpie 等本地模型网关时，先启动网关，再打开对应启动器。详见[按需代理](#local-gateway)。Gemini 默认需要 ProxiFyre 和 Windows Packet Filter，详见 [Gemini 代理](#gemini-代理)。
+### 环境配置（仅 Gemini 桌面端默认模式或本地模型中枢网关需要）
+
+1. 启动本地 SOCKS5 代理，监听 `7897` 或 `12450`。首次使用双击项目根目录的 **`环境配置.cmd`**，按提示确认管理员权限。
+2. 等待窗口显示 `Ready`。脚本复用已有组件，按需安装 [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) 和 Windows Packet Filter，准备 Mihomo 中转并测试连通性。已有配置不兼容时会停止并保留原文件。若安装器提示重启，重启后再运行一次。
+3. 使用 [Gemini](#gemini-代理) 时打开 `Gemini-Proxy.exe`。使用[本地网关](#local-gateway)时先启动网关，再打开对应启动器，程序会按需识别并添加网关规则。无需安装 Gemini。
+
+下载优先使用第三方 GitHub 加速站 `gh-proxy.com`，失败或 SHA-256 不匹配时改用 GitHub 官方地址，依次尝试本地代理和直连。仅使用与脚本内固定哈希一致的文件。官方安装器仍需联网获取缺少的依赖。环境配置不会安装上游代理客户端、修改系统代理或开启 TUN。
 
 
 <details>
@@ -118,7 +124,7 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 
 **首次使用本地网关**
 
-1. 安装 Clash Verge（提供 Mihomo）和 [ProxiFyre](https://github.com/wiresock/proxifyre/releases) 及其 Windows Packet Filter 驱动。先在 ProxiFyre 保存配置并启动 `ProxiFyreService`。只使用网关时无需安装 Gemini。
+1. 按上方「环境配置」准备共享服务和中转。只使用网关时无需安装 Gemini。
 2. 在应用中配置并启动网关，再运行对应的 `*-Proxy.exe`。路径规则变化时，Windows 可能要求管理员确认。启动器备份 `app-config.json` 后重启服务，其他代理连接可能短暂中断。规则不变时无需重启。
 3. 切换网关或更新程序后重新运行启动器。中继监听 `127.0.0.1:17897`，优先使用 Clash Verge 的 `7897`，备用端口为 `12450`。规则覆盖匹配完整路径的程序实例及其全部网络流量，无法只代理单次模型请求。
 
@@ -145,7 +151,7 @@ $env:REAGY_GROKBUILD_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
 
 Gemini 1.29.2 遇到 Chromium 的 `--proxy-server` 参数会退出。ProxiFyre 按进程名转发 TCP 和 UDP，Windows 系统代理和 TUN 可保持关闭。
 
-1. 安装 Gemini、Clash Verge（提供 Mihomo 内核）和 [ProxiFyre](https://github.com/wiresock/proxifyre/releases)，确认已安装 Windows Packet Filter 驱动和 ProxiFyre 服务。
+1. 安装 Gemini，首次使用按上方「环境配置」操作。
 2. 启动 Clash Verge 的本地 SOCKS5 监听（默认端口 `7897`）。如有备用代理，可让它监听 `12450`。
 3. 双击 `Gemini-Proxy.exe`。首次创建配置或启动服务时，请确认 Windows 管理员提示。
 

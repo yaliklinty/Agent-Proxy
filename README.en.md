@@ -6,7 +6,7 @@
 
 Extract the entire project, keep your local proxy client running, and **double-click the matching `*-Proxy.exe`** to launch an installed app. For example, double-click `ChatGPT-Proxy.exe` for ChatGPT.
 
-The launcher detects your proxy automatically. You can usually skip configuration files, scripts, and manual checks.
+**If you use neither Gemini desktop nor a local model gateway such as Magpie, skip `环境配置.cmd` and launch your app directly.** Remote API endpoints alone do not require ProxiFyre.
 
 | Target | Entry | Mode |
 |---|---|---|
@@ -20,7 +20,13 @@ The launcher detects your proxy automatically. You can usually skip configuratio
 | Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` | GUI (**experimental**) |
 | xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` | GUI (**experimental**) |
 
-> **Do I need ProxiFyre?** Direct connections to official services and remote APIs use the standard launcher without ProxiFyre, except for Gemini's default mode. For Magpie or another [local model gateway](#local-gateway), start the gateway first. [Gemini](#proxying-gemini) uses ProxiFyre and Windows Packet Filter by default.
+### Optional environment setup for Gemini desktop and local model gateways
+
+1. Start a local SOCKS5 proxy on `7897` or `12450`. Double-click **`环境配置.cmd`** in the project folder and approve elevation when prompted.
+2. Wait for `Ready`. Setup reuses existing components, installs [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) and Windows Packet Filter when needed, prepares Mihomo and checks connectivity. It stops on incompatible configuration without overwriting it. If prompted to reboot, run setup again afterwards.
+3. Open `Gemini-Proxy.exe` for [Gemini](#proxying-gemini). For a [local gateway](#local-gateway), start the gateway before the app launcher so it can detect the gateway and apply rules. No Gemini installation is required for gateways.
+
+Downloads try the third-party accelerator `gh-proxy.com` first, then GitHub via local proxies and directly on failure or SHA-256 mismatch. Only files matching pinned hashes are used. The official installer may need internet access for dependencies. Setup does not install your upstream proxy client, change Windows proxy settings or enable TUN.
 
 
 <details>
@@ -118,7 +124,7 @@ Normally the launcher sets a proxy for the target process. With a separate gatew
 
 **First-time setup for a local gateway**
 
-1. Install Clash Verge for Mihomo and [ProxiFyre](https://github.com/wiresock/proxifyre/releases) with its Windows Packet Filter driver. Save a configuration in ProxiFyre and start `ProxiFyreService`. Gateway mode does not require the Gemini app.
+1. Run the optional environment setup above. Gateway mode does not require Gemini.
 2. Configure the client, start the gateway, then run the corresponding `*-Proxy.exe`. Rule changes may trigger a Windows elevation prompt. The launcher backs up `app-config.json` and restarts the service only for changes. A restart may briefly interrupt other proxied connections.
 3. Run the launcher again after switching or updating gateways. The relay listens on `127.0.0.1:17897`, preferring Clash Verge on `7897` with `12450` as backup. Full-path rules cover all network traffic from matching instances, including non-model requests.
 
@@ -145,7 +151,7 @@ $env:REAGY_GROKBUILD_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
 
 ProxiFyre routes Gemini TCP and UDP by executable name. TUN and the Windows system proxy can stay off.
 
-1. Install Gemini, Clash Verge (for Mihomo), and [ProxiFyre](https://github.com/wiresock/proxifyre/releases) with its service and Windows Packet Filter driver.
+1. Install Gemini and complete the environment setup above.
 2. Start the local Clash Verge SOCKS5 listener on `7897`. An optional backup can listen on `12450`.
 3. Open `Gemini-Proxy.exe`. Approve elevation to create the initial configuration or start the service.
 

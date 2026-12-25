@@ -13,16 +13,6 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'reagy-targets.ps1')
 . (Join-Path $PSScriptRoot 'gemini-relay-core.ps1')
 
-function Find-Mihomo {
-    $running = Get-Process -Name 'verge-mihomo','verge-mihomo-alpha' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and (Test-Path -LiteralPath $_.Path -PathType Leaf) } | Select-Object -First 1
-    if ($running) { return $running.Path }
-    $clash = Find-ExecutableByName -ExeNames @('clash-verge.exe')
-    if ($clash) {
-        $exe = Join-Path (Split-Path -Parent $clash) 'verge-mihomo.exe'
-        if (Test-Path -LiteralPath $exe -PathType Leaf) { return $exe }
-    }
-}
 try {
 
     if (-not $RelayOnly) {
