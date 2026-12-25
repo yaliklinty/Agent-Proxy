@@ -20,7 +20,7 @@ The launcher detects your proxy automatically. You can usually skip configuratio
 | Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` | GUI (**experimental**) |
 | xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` | GUI (**experimental**) |
 
-> Gemini requires NetDetour with WFP enabled by default. See the Gemini section below for first-time setup.
+> Gemini uses ProxiFyre and Windows Packet Filter by default. See setup below.
 
 
 <details>
@@ -104,13 +104,17 @@ You can also specify a proxy explicitly, overriding the config file:
 
 ### Proxying Gemini
 
-Gemini 1.29.2 exits when passed Chromium's `--proxy-server` switch. NetDetour can route Gemini's executable paths through a WFP rule with TUN and the Windows system proxy off.
+ProxiFyre routes Gemini TCP and UDP by executable name. TUN and the Windows system proxy can stay off.
 
-1. Install Gemini and [NetDetour 1.16](https://www.netdetour.com/download/). Select **Use WFP (experimental)** in the NetDetour installer.
-2. Start Clash Verge's local listener on `7897`.
-3. Extract the entire project and open `Gemini-Proxy.exe`. First run discovers Gemini, downloads and verifies the required tools, and applies Gemini-only rules. Approve the administrator prompt if Windows requests it.
+1. Install Gemini, Clash Verge (for Mihomo), and [ProxiFyre](https://github.com/wiresock/proxifyre/releases) with its service and Windows Packet Filter driver.
+2. Start the local Clash Verge SOCKS5 listener on `7897`. An optional backup can listen on `12450`.
+3. Open `Gemini-Proxy.exe`. Approve elevation to create the initial configuration or start the service.
 
-The relay binds to `127.0.0.1:17897` and uses Clash Verge as the upstream proxy. The NetDetour background service needs to run after setup. The launcher updates the Gemini rules it owns when the app moves to a new installation path. It preserves any configuration created outside the launcher.
+The SOCKS5 relay listens on `127.0.0.1:17897`, preferring Clash Verge with port 12450 as backup. Existing configurations are preserved. If needed, manually route TCP/UDP for Gemini.exe, GeminiConnector.exe, GeminiAppLauncher.exe and GeminiCrashpadHandler.exe to the relay and restart ProxiFyre.
+
+When migrating, disable the old Gemini rules in NetDetour and open the same `Gemini-Proxy.exe`. The default launcher no longer requires NetDetour. Use `-NetDetour` to select the legacy route.
+
+If Gemini appears offline, run `.\Gemini-Proxy.exe -DryRun` to check paths and dependencies. This does not start services or test connectivity. After a normal launch, check `ProxiFyreService` and inspect `%LOCALAPPDATA%\reagy\gemini-relay\relay.log` locally. Avoid sharing raw logs because they can reveal browsing activity.
 
 Open **Gemini Login (Proxy)** on the desktop or run `.\Gemini-Proxy.exe -LoginBrowser` to open an isolated Chrome or Edge profile for Gemini's authorization link. The local callback stays direct.
 

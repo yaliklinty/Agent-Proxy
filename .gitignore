@@ -2,6 +2,9 @@
 proxy-url.txt
 proxy-port.txt
 gemini-netdetour.local.npsx
+app-config.json
+app-config.json.*
+.publish-chatgpt/
 
 # Local legacy snapshot (kept locally only)
 original/

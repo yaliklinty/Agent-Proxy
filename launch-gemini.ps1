@@ -31,6 +31,10 @@ if ($parsed.TargetArgs.Count -gt 0) { $forward['TargetArgs'] = $parsed.TargetArg
 $localEntry = $forward.ContainsKey('NetDetour') -or $forward.ContainsKey('LoginBrowser') -or
     ($forward.Count -eq 0) -or ($forward.Count -eq 1 -and $forward.ContainsKey('DryRun'))
 if ($localEntry -and -not $forward.ContainsKey('SystemProxy')) {
+    if (-not $forward.ContainsKey('NetDetour') -and -not $forward.ContainsKey('NetDetourProfile')) {
+        & (Join-Path $PSScriptRoot 'launch-gemini-relay.ps1') @forward
+        exit $LASTEXITCODE
+    }
     $forward.Remove('NetDetour')
     $scriptName = if ($forward.ContainsKey('NetDetourProfile')) { 'launch-gemini-netdetour.ps1' } else { 'setup-gemini-netdetour.ps1' }
     & (Join-Path $PSScriptRoot $scriptName) @forward

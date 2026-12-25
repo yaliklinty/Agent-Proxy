@@ -20,7 +20,7 @@
 | Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` | GUI，**实验性** |
 | xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` | GUI，**实验性** |
 
-> Gemini 默认需要安装 NetDetour 并启用 WFP，首次使用请看下方的 Gemini 代理说明。
+> Gemini 默认使用 ProxiFyre 和 Windows Packet Filter，首次使用请看下方说明。
 
 
 <details>
@@ -104,13 +104,17 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 
 ### Gemini 代理
 
-Gemini 1.29.2 遇到 Chromium `--proxy-server` 参数会退出。NetDetour WFP 可以按 Gemini 的可执行文件路径分流，Windows 系统代理和 TUN 可保持关闭。
+Gemini 1.29.2 遇到 Chromium 的 `--proxy-server` 参数会退出。ProxiFyre 按进程名转发 TCP 和 UDP，Windows 系统代理和 TUN 可保持关闭。
 
-1. 安装 Gemini 和 [NetDetour 1.16](https://www.netdetour.com/download/)，安装 NetDetour 时勾选 **Use WFP (experimental)**。
-2. 启动 Clash Verge 的 `7897` 本地监听。
-3. 解压完整项目，双击 `Gemini-Proxy.exe`。启动器会自动定位 Gemini，在首次使用时下载并校验必要的官方工具，添加只匹配 Gemini 的分流规则。Windows 请求管理员权限时需要确认。
+1. 安装 Gemini、Clash Verge（提供 Mihomo 内核）和 [ProxiFyre](https://github.com/wiresock/proxifyre/releases)，确认已安装 Windows Packet Filter 驱动和 ProxiFyre 服务。
+2. 启动 Clash Verge 的本地 SOCKS5 监听（默认端口 `7897`）。如有备用代理，可让它监听 `12450`。
+3. 双击 `Gemini-Proxy.exe`。首次创建配置或启动服务时，请确认 Windows 管理员提示。
 
-本地转发只监听 `127.0.0.1:17897`，使用 Clash Verge 作为上游代理。首次配置完成后，NetDetour 后台服务运行即可，界面可以关闭。Gemini 更新路径时，启动器会更新自己管理的规则；遇到已有的其他 NetDetour 配置会停下并保留配置。
+中转只监听 `127.0.0.1:17897`，优先使用 Clash Verge，备用端口为 12450。启动器保留已有配置。如需手动添加规则，请将 Gemini.exe、GeminiConnector.exe、GeminiAppLauncher.exe 和 GeminiCrashpadHandler.exe 的 TCP/UDP 转发到上述 SOCKS5 端口，重启 ProxiFyre 服务。只要进程名不变，更新 Gemini 后无需修改路径。
+
+从 NetDetour 迁移时，先停用旧的 Gemini 规则，再用原来的 `Gemini-Proxy.exe` 启动。默认入口不再需要 NetDetour。仍需使用旧方案时可显式传入 `-NetDetour`。
+
+如果 Gemini 显示离线，先运行 `.\Gemini-Proxy.exe -DryRun` 检查程序路径和依赖。该命令不会启动服务或测试网络。正常启动后，检查 `ProxiFyreService` 是否运行，再查看本机 `%LOCALAPPDATA%\reagy\gemini-relay\relay.log`。日志可能包含访问记录，请勿直接上传。
 
 需要独立浏览器完成首次授权时，打开桌面的 **Gemini Login (Proxy)**，或运行 `.\Gemini-Proxy.exe -LoginBrowser`。在该 Chrome 或 Edge 窗口打开 Gemini 发起的 Google 授权链接。`localhost` 回调走本机。
 
