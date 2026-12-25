@@ -20,7 +20,7 @@ The launcher detects your proxy automatically. You can usually skip configuratio
 | Claude Desktop App (Claude Code GUI) | `Claude-App-Proxy.exe` | GUI (**experimental**) |
 | xAI Grok Desktop App (Grok Build GUI) | `Grok-App-Proxy.exe` | GUI (**experimental**) |
 
-> Gemini uses ProxiFyre and Windows Packet Filter by default. See setup below.
+> **Do I need ProxiFyre?** Direct connections to official services and remote APIs use the standard launcher without ProxiFyre, except for Gemini's default mode. For Magpie or another [local model gateway](#local-gateway), start the gateway first. [Gemini](#proxying-gemini) uses ProxiFyre and Windows Packet Filter by default.
 
 
 <details>
@@ -101,6 +101,45 @@ You can also specify a proxy explicitly, overriding the config file:
 ```
 
 </details>
+
+<a id="local-gateway"></a>
+### On-demand proxying for local model gateways
+
+Normally the launcher sets a proxy for the target process. With a separate gateway such as Magpie, the gateway opens the upstream connection. At launch, Agent-Proxy checks the selected endpoint, its local listener and the model API before routing the gateway through ProxiFyre.
+
+| Launcher | Gateway selection |
+|---|---|
+| ChatGPT and Codex CLI | Read `config.toml` in `CODEX_HOME` (default `~/.codex`). OpenAI uses `openai_base_url`. Custom providers use the selected `model_provider` entry's `base_url`. Inactive entries are ignored. |
+| Claude Code | Check `REAGY_CLAUDECODE_GATEWAY_URL`, then `env.ANTHROPIC_BASE_URL` in `settings.json` under `CLAUDE_CONFIG_DIR` (default `~/.claude`), then the process variable `ANTHROPIC_BASE_URL`. |
+| Claude desktop | Set `REAGY_CLAUDEAPP_GATEWAY_URL` explicitly. |
+| Grok Build and Grok desktop | Set `REAGY_GROKBUILD_GATEWAY_URL` or `REAGY_GROKAPP_GATEWAY_URL`, respectively. |
+| Antigravity and Agy CLI | Set `REAGY_ANTIGRAVITY_GATEWAY_URL` or `REAGY_AGYCLI_GATEWAY_URL`, respectively. |
+| Gemini desktop | Uses the separate setup below. ProxiFyre is required by default. Use `-SystemProxy` to select the Windows proxy. |
+
+**First-time setup for a local gateway**
+
+1. Install Clash Verge for Mihomo and [ProxiFyre](https://github.com/wiresock/proxifyre/releases) with its Windows Packet Filter driver. Save a configuration in ProxiFyre and start `ProxiFyreService`. Gateway mode does not require the Gemini app.
+2. Configure the client, start the gateway, then run the corresponding `*-Proxy.exe`. Rule changes may trigger a Windows elevation prompt. The launcher backs up `app-config.json` and restarts the service only for changes. A restart may briefly interrupt other proxied connections.
+3. Run the launcher again after switching or updating gateways. The relay listens on `127.0.0.1:17897`, preferring Clash Verge on `7897` with `12450` as backup. Full-path rules cover all network traffic from matching instances, including non-model requests.
+
+For Grok Build already configured to use a local gateway, replace the example URL and run both commands in the same PowerShell window. The variable only tells the launcher where to check. It does not change the client's model settings.
+
+```powershell
+$env:REAGY_GROKBUILD_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
+.\GrokBuild-Proxy.exe
+```
+
+**When no gateway is detected**, the standard launcher skips ProxiFyre configuration, service checks and relay startup. Existing rules and shared services remain untouched. If the client still points to an offline gateway, start it or switch the client back to the official service.
+
+<details>
+<summary>Detection limits and troubleshooting</summary>
+
+- Preview without writing configuration using `.\sync-gateway-proxifyre.ps1 -Harness CodexCli`. Other examples include `ChatGPT` and `ClaudeCode`. No output usually means no matching gateway.
+- Detection accepts HTTP(S) on `localhost`, `127.0.0.1` or `[::1]` at ports 1024 and above except 7897, 12450 and 17897. Probes use `/v1/models` or the configured path plus `/models`, without credentials or redirects. Unrecognized APIs, common shared runtimes and system processes are skipped.
+- Codex supports single-line strings, `profile`, common `-p` and `-c model_provider=...` overrides. Multiline TOML strings and direct URL overrides via `-c` skip synchronization. Claude Code project settings and organization policies are not parsed. In-app model changes are not monitored after launch.
+
+</details>
+
 
 ### Proxying Gemini
 

@@ -1011,6 +1011,30 @@ try {
     }
 
     $environmentMap = New-ChildEnvironment $proxy
+    if ($Target -ne 'Gemini' -and !$DryRun) {
+        $syncFile = Join-Path $PSScriptRoot 'sync-gateway-proxifyre.ps1'
+        $plan = $null
+        try {
+            . (Join-Path $PSScriptRoot 'gateway-discovery.ps1')
+            $selection = @{}
+            if ($Target -eq 'CodexCli') { $selection = Get-GatewaySelection $TargetArgs }
+            $selection.Harness = $Target
+            $plan = & $syncFile @selection
+        } catch { Write-Log "Gateway discovery skipped: $($_.Exception.Message)" }
+        if ($plan) {
+            if ((Get-Service ProxiFyreService).Status -ne 'Running') { throw 'Start ProxiFyreService for the model gateway.' }
+            & (Join-Path $PSScriptRoot 'launch-gemini-relay.ps1') -RelayOnly -GenericProbe:($Target -notin @('ChatGPT','CodexCli'))
+            if ($LASTEXITCODE -ne 0) { throw 'Model gateway relay failed.' }
+            if ($plan.Changed) {
+                Write-Log "Updating ProxiFyre gateway paths: $($plan.Paths -join ', ')"
+                $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+                $syncArgs = '-NoProfile -ExecutionPolicy Bypass -File "' + $syncFile + '" -Apply'
+                foreach ($key in $selection.Keys) { $syncArgs += " -$key " + $selection[$key] }
+                $sync = Start-Process $ps -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $syncArgs
+                if ($sync.ExitCode -ne 0 -or (& $syncFile @selection).Changed) { throw 'ProxiFyre gateway update failed. Check the service and Codex configuration.' }
+            }
+        }
+    }
     if ($DryRun) {
         Show-DryRun -TargetInfo $targetInfo -Proxy $proxy -EnvironmentMap $environmentMap
         exit 0

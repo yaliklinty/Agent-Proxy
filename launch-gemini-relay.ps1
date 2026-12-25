@@ -1,5 +1,7 @@
 [CmdletBinding()]
 param(
+    [switch]$RelayOnly,
+    [switch]$GenericProbe,
     [string]$MihomoPath,
     [string]$NetDetourProfile,
     [switch]$DryRun,
@@ -23,11 +25,13 @@ function Find-Mihomo {
 }
 try {
 
-    $geminiPath = Find-TargetExecutable -TargetName Gemini
-    if (-not $geminiPath) { throw 'Gemini for Windows was not found.' }
+    if (-not $RelayOnly) {
+        $geminiPath = Find-TargetExecutable -TargetName Gemini
+        if (-not $geminiPath) { throw 'Gemini for Windows was not found.' }
+    }
     if (-not $MihomoPath) { $MihomoPath = Find-Mihomo }
     if (-not $MihomoPath) { $MihomoPath = Join-Path $env:LOCALAPPDATA 'reagy\gemini-relay\reagy-gemini-relay.exe' }
-    if (-not $NetDetourProfile) {
+    if (-not $NetDetourProfile -and -not $RelayOnly) {
         $null = Get-Service ProxiFyreService
         if (-not $DryRun) { & (Join-Path $PSScriptRoot 'setup-gemini-proxifyre.ps1') }
     }
@@ -72,17 +76,19 @@ try {
 
         $curl = (Get-Command curl.exe -CommandType Application -ErrorAction Stop).Source
         $ready = $false
+        $probe = if ($RelayOnly -and !$GenericProbe) { 'https://chatgpt.com/backend-api/codex/models' } else { 'https://www.gstatic.com/generate_204' }
         for ($attempt = 0; $attempt -lt 8; $attempt++) {
-            $code = & $curl --proxy "socks5h://127.0.0.1:$port" --noproxy '__reagy_force_proxy__' --connect-timeout 2 --max-time 4 --silent --output NUL --write-out '%{http_code}' 'https://www.gstatic.com/generate_204'
-            if ($LASTEXITCODE -eq 0 -and $code -eq '204') { $ready = $true; break }
+            $code = & $curl --proxy "socks5h://127.0.0.1:$port" --noproxy '__reagy_force_proxy__' --connect-timeout 2 --max-time 4 --silent --output NUL --write-out '%{http_code}' $probe
+            if ($LASTEXITCODE -eq 0 -and ($code -eq '204' -or ($RelayOnly -and $code -in @('200','401')))) { $ready = $true; break }
             Start-Sleep -Milliseconds 500
         }
-        if (-not $ready) { throw 'Gemini relay cannot reach Google. Start Clash Verge or the backup proxy in local proxy mode.' }
+        if (-not $ready) { throw "Relay cannot reach $probe. Check Clash Verge or the backup proxy." }
     } finally {
         if ($locked) { $startLock.ReleaseMutex() }
         $startLock.Dispose()
     }
 
+    if ($RelayOnly) { exit 0 }
     if ($LoginBrowser) {
         $browser = @(
             (Join-Path $env:ProgramFiles 'Google\Chrome\Application\chrome.exe')

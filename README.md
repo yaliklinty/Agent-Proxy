@@ -20,7 +20,7 @@
 | Claude 桌面版（Claude Code GUI） | `Claude-App-Proxy.exe` | GUI，**实验性** |
 | xAI Grok 桌面版（Grok Build GUI） | `Grok-App-Proxy.exe` | GUI，**实验性** |
 
-> Gemini 默认使用 ProxiFyre 和 Windows Packet Filter，首次使用请看下方说明。
+> **需要安装 ProxiFyre 吗？** 除 Gemini 默认入口外，直接使用官方服务或远程 API 时都不需要。使用 Magpie 等本地模型网关时，先启动网关，再打开对应启动器。详见[按需代理](#local-gateway)。Gemini 默认需要 ProxiFyre 和 Windows Packet Filter，详见 [Gemini 代理](#gemini-代理)。
 
 
 <details>
@@ -101,6 +101,45 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 ```
 
 </details>
+
+<a id="local-gateway"></a>
+### 本地模型网关按需代理
+
+普通模式下，启动器只给目标进程设置代理。接入 Magpie 等独立网关后，真正连接上游的是网关进程。启动器会在启动时检查当前配置、监听进程和模型接口，确认后才通过 ProxiFyre 转发网关流量。
+
+| 启动入口 | 如何判断本地网关 |
+|---|---|
+| ChatGPT、Codex CLI | 读取 `CODEX_HOME` 下的 `config.toml`（默认 `~/.codex/config.toml`）。OpenAI 使用 `openai_base_url`，自定义提供商使用选中 `model_provider` 的 `base_url`。只保存了未选中的本地提供商不会触发代理。 |
+| Claude Code | 读取 `CLAUDE_CONFIG_DIR` 下的 `settings.json`（默认 `~/.claude/settings.json`）中的 `env.ANTHROPIC_BASE_URL`，其次读取进程环境变量 `ANTHROPIC_BASE_URL`。可用 `REAGY_CLAUDECODE_GATEWAY_URL` 优先指定。 |
+| Claude 桌面版 | 手动指定 `REAGY_CLAUDEAPP_GATEWAY_URL` |
+| Grok Build、Grok 桌面版 | 分别指定 `REAGY_GROKBUILD_GATEWAY_URL`、`REAGY_GROKAPP_GATEWAY_URL` |
+| Antigravity、Agy CLI | 分别指定 `REAGY_ANTIGRAVITY_GATEWAY_URL`、`REAGY_AGYCLI_GATEWAY_URL` |
+| Gemini 桌面版 | 使用下方单独的 Gemini 方案。默认依赖 ProxiFyre，也可显式选择 `-SystemProxy`。 |
+
+**首次使用本地网关**
+
+1. 安装 Clash Verge（提供 Mihomo）和 [ProxiFyre](https://github.com/wiresock/proxifyre/releases) 及其 Windows Packet Filter 驱动。先在 ProxiFyre 保存配置并启动 `ProxiFyreService`。只使用网关时无需安装 Gemini。
+2. 在应用中配置并启动网关，再运行对应的 `*-Proxy.exe`。路径规则变化时，Windows 可能要求管理员确认。启动器备份 `app-config.json` 后重启服务，其他代理连接可能短暂中断。规则不变时无需重启。
+3. 切换网关或更新程序后重新运行启动器。中继监听 `127.0.0.1:17897`，优先使用 Clash Verge 的 `7897`，备用端口为 `12450`。规则覆盖匹配完整路径的程序实例及其全部网络流量，无法只代理单次模型请求。
+
+例如，Grok Build 已配置使用本地网关时，在同一个 PowerShell 窗口中运行以下命令。将示例地址替换为实际地址。`REAGY_*` 变量只告诉启动器检查哪个地址，不会修改应用自身的模型配置。
+
+```powershell
+$env:REAGY_GROKBUILD_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
+.\GrokBuild-Proxy.exe
+```
+
+**未检测到网关时**，启动器沿用普通代理，不读取 ProxiFyre 配置、不检查服务、不启动中继，也不删除旧规则或停止共享服务。如果应用仍指向离线网关，需先恢复网关或在应用中切回官方服务。
+
+<details>
+<summary>检测范围与排查</summary>
+
+- 运行 `.\sync-gateway-proxifyre.ps1 -Harness CodexCli` 可预览识别结果，不写配置。可将 `CodexCli` 换成 `ChatGPT`、`ClaudeCode` 等。无输出通常表示没有匹配的网关。
+- 仅检查 `localhost`、`127.0.0.1`、`[::1]` 上端口不低于 1024 的 HTTP(S) 地址，排除 7897、12450、17897。探测 `/v1/models` 或配置路径下的 `/models` 时不发送密钥、不跟随重定向。无法确认的接口、常见共享运行时和系统进程会跳过。
+- Codex 支持单行字符串、`profile`、常见的 `-p` 和 `-c model_provider=...`。含多行字符串的 TOML 和直接通过 `-c` 覆盖地址的情况会跳过同步。Claude Code 的项目配置和组织策略未解析。启动器不会持续监控应用内的模型切换。
+
+</details>
+
 
 ### Gemini 代理
 
