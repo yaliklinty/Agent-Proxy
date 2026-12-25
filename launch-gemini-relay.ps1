@@ -91,7 +91,15 @@ try {
         Start-Process -FilePath $browser -ArgumentList ('--user-data-dir="' + $browserProfile + '" --proxy-server=http://127.0.0.1:' + $port)
     } else {
         if ($TargetArgs.Count -gt 0) { throw 'The Gemini relay entry starts Gemini with its standard arguments.' }
-        Start-Process -FilePath $geminiPath -WorkingDirectory (Split-Path -Parent $geminiPath)
+        if ($NetDetourProfile) {
+            Start-Process -FilePath $geminiPath -WorkingDirectory (Split-Path -Parent $geminiPath)
+        } else {
+            . "$PSScriptRoot\relay-process.ps1"
+            if (Get-Process Gemini -ErrorAction SilentlyContinue) {
+                Write-Warning 'Existing Gemini processes retain their original network settings. Quit from the tray once to apply the new environment.'
+            }
+            $null = [Diagnostics.Process]::Start((New-RelayProcess $geminiPath))
+        }
     }
     exit 0
 } catch {

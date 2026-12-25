@@ -44,6 +44,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$probeTargets = @($ProbeUrl)
+if ($Target -eq 'ChatGPT' -and !$PSBoundParameters.ContainsKey('ProbeUrl')) {
+    $probeTargets = @('https://chatgpt.com/robots.txt', $ProbeUrl)
+}
 $script:LogFile = $null
 
 . (Join-Path $PSScriptRoot 'reagy-targets.ps1')
@@ -177,6 +181,7 @@ function Get-SafeProxyUrl {
 function Test-HttpProxy {
     param(
         [uri]$Uri,
+        [string]$ProbeUrl,
         [int]$TimeoutSec = 8
     )
     if (-not (Test-TcpPort $Uri.Host $Uri.Port 700)) { return $false }
@@ -328,7 +333,10 @@ function Get-SystemProxy {
 function Test-ProxyCandidate {
     param([uri]$Uri)
     if ($NoProbe) { return (Test-TcpPort $Uri.Host $Uri.Port 700) }
-    return (Test-HttpProxy -Uri $Uri -TimeoutSec $ProbeTimeoutSec)
+    foreach ($url in $probeTargets) {
+        if (Test-HttpProxy -Uri $Uri -ProbeUrl $url -TimeoutSec $ProbeTimeoutSec) { return $true }
+    }
+    return $false
 }
 
 function Get-ProxyFailureHint {
@@ -440,7 +448,7 @@ function Resolve-Proxy {
         if (-not $openButFailed.Contains([string]$candidatePort)) { $openButFailed.Add([string]$candidatePort) }
     }
     if ($openButFailed.Count -gt 0) {
-        throw ("No usable HTTP proxy found. Port(s) {0} are listening but failed the HTTP probe ({1}); the proxy client is probably running with a dead node or blocking rules - fix that, or pass -NoProbe to skip verification." -f ($openButFailed -join ', '), $ProbeUrl)
+        throw ("No usable HTTP proxy found. Port(s) {0} are listening but failed the HTTP probe ({1}). Check proxy routing, DNS and timeouts." -f ($openButFailed -join ', '), ($probeTargets -join ', '))
     }
     throw 'No usable HTTP proxy found. Start the proxy client or pass -ProxyUrl http://127.0.0.1:7897.'
 }
@@ -1014,13 +1022,25 @@ try {
     if ($Target -ne 'Gemini' -and !$DryRun) {
         $syncFile = Join-Path $PSScriptRoot 'sync-gateway-proxifyre.ps1'
         $plan = $null
+        $magpiePath = $null
         try {
             . (Join-Path $PSScriptRoot 'gateway-discovery.ps1')
+            . (Join-Path $PSScriptRoot 'relay-process.ps1')
             $selection = @{}
             if ($Target -eq 'CodexCli') { $selection = Get-GatewaySelection $TargetArgs }
             $selection.Harness = $Target
             $plan = & $syncFile @selection
+            if (!$plan -and $Target -in @('ChatGPT','CodexCli')) {
+                $endpoints = @{}
+                $null = Get-HarnessGatewayPorts @selection -Endpoints $endpoints
+                $magpiePath = Get-ManagedMagpie $endpoints[3425] $Target (Join-Path $env:ProgramFiles 'ProxiFyre\app-config.json')
+            }
         } catch { Write-Log "Gateway discovery skipped: $($_.Exception.Message)" }
+        if ($magpiePath) {
+            Start-ManagedMagpie $magpiePath $endpoints[3425]
+            $plan = & $syncFile @selection
+            if (!$plan -or $magpiePath -notin $plan.Paths) { throw 'Could not verify the configured Magpie gateway.' }
+        }
         if ($plan) {
             if ((Get-Service ProxiFyreService).Status -ne 'Running') { throw 'Start ProxiFyreService for the model gateway.' }
             & (Join-Path $PSScriptRoot 'launch-gemini-relay.ps1') -RelayOnly -GenericProbe:($Target -notin @('ChatGPT','CodexCli'))

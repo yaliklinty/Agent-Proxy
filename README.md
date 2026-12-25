@@ -24,7 +24,7 @@
 
 1. 启动本地 SOCKS5 代理，监听 `7897` 或 `12450`。首次使用双击项目根目录的 **`环境配置.cmd`**，按提示确认管理员权限。
 2. 等待窗口显示 `Ready`。脚本复用已有组件，按需安装 [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) 和 Windows Packet Filter，准备 Mihomo 中转并测试连通性。已有配置不兼容时会停止并保留原文件。若安装器提示重启，重启后再运行一次。
-3. 使用 [Gemini](#gemini-代理) 时打开 `Gemini-Proxy.exe`。使用[本地网关](#local-gateway)时先启动网关，再打开对应启动器，程序会按需识别并添加网关规则。无需安装 Gemini。
+3. 使用 [Gemini](#gemini-代理) 时打开 `Gemini-Proxy.exe`。使用[本地网关](#local-gateway)时无需安装 Gemini。ChatGPT 和 Codex CLI 完成首次登记后可以自动启动 Magpie。
 
 下载优先使用第三方 GitHub 加速站 `gh-proxy.com`，失败或 SHA-256 不匹配时改用 GitHub 官方地址，依次尝试本地代理和直连。仅使用与脚本内固定哈希一致的文件。官方安装器仍需联网获取缺少的依赖。环境配置不会安装上游代理客户端、修改系统代理或开启 TUN。
 
@@ -111,6 +111,15 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 <a id="local-gateway"></a>
 ### 本地模型网关按需代理
 
+**ChatGPT 和 Codex CLI 如何自动启动 Magpie**
+
+1. **首次登记**。完成环境配置，将客户端的模型地址指向本机 Magpie（例如 `http://127.0.0.1:3425/backend-api/codex`）。先打开 Magpie，再运行 `ChatGPT-Proxy.exe` 或 `Codex-Proxy.exe`。启动器验证模型接口并把程序路径登记到本机 ProxiFyre 规则中。也可以用 `Magpie-Proxy.cmd` 单独启动已加入 PATH 的 Magpie。
+2. **日常使用**。直接打开原来的启动器即可。自动启动仅适用于回环地址、端口 `3425`、路径 `/backend-api/codex`，且启用的项目规则中只有一个有效的 Magpie 路径。启动器会复用运行中的网关，端口空闲且 Magpie 未运行时才会在托盘启动它。移动安装目录后请重新登记。其他网关仍需手动启动。
+3. **从旧版本切换**。已运行的进程不会继承新设置。等请求结束后，从托盘完全退出 Magpie 或 Gemini 一次，再打开对应启动器。若 Magpie 已随系统启动，启动器会复用它，无法更新它的进程环境。
+
+Gemini 默认入口和自动启动的 Magpie 会将 HTTP 代理变量传给新进程。支持这些变量的请求可由中转解析域名。ProxiFyre 保留原有 DNS 模式；忽略变量的组件仍可能依赖系统解析。
+
+
 普通模式下，启动器只给目标进程设置代理。接入 Magpie 等独立网关后，真正连接上游的是网关进程。启动器会在启动时检查当前配置、监听进程和模型接口，确认后才通过 ProxiFyre 转发网关流量。
 
 | 启动入口 | 如何判断本地网关 |
@@ -125,7 +134,7 @@ DryRun 会验证代理是否真的能完成 HTTP 请求，并显示目标路径�
 **首次使用本地网关**
 
 1. 按上方「环境配置」准备共享服务和中转。只使用网关时无需安装 Gemini。
-2. 在应用中配置并启动网关，再运行对应的 `*-Proxy.exe`。路径规则变化时，Windows 可能要求管理员确认。启动器备份 `app-config.json` 后重启服务，其他代理连接可能短暂中断。规则不变时无需重启。
+2. 首次识别网关时，先在应用中配置地址并启动网关，再运行对应的 `*-Proxy.exe`。路径规则变化时，Windows 可能要求管理员确认。启动器备份 `app-config.json` 后重启服务，其他代理连接可能短暂中断。规则不变时无需重启。
 3. 切换网关或更新程序后重新运行启动器。中继监听 `127.0.0.1:17897`，优先使用 Clash Verge 的 `7897`，备用端口为 `12450`。规则覆盖匹配完整路径的程序实例及其全部网络流量，无法只代理单次模型请求。
 
 例如，Grok Build 已配置使用本地网关时，在同一个 PowerShell 窗口中运行以下命令。将示例地址替换为实际地址。`REAGY_*` 变量只告诉启动器检查哪个地址，不会修改应用自身的模型配置。
@@ -135,7 +144,7 @@ $env:REAGY_GROKBUILD_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
 .\GrokBuild-Proxy.exe
 ```
 
-**未检测到网关时**，启动器沿用普通代理，不读取 ProxiFyre 配置、不检查服务、不启动中继，也不删除旧规则或停止共享服务。如果应用仍指向离线网关，需先恢复网关或在应用中切回官方服务。
+**未配置本地网关时**，普通入口跳过网关规则和中转，不删除已有规则或停止共享服务。若已配置的网关离线且不满足自动启动条件，请手动启动它或切回官方服务。
 
 <details>
 <summary>检测范围与排查</summary>
@@ -202,7 +211,7 @@ Gemini 1.29.2 遇到 Chromium 的 `--proxy-server` 参数会退出。ProxiFyre �
 | `-ConfigFile <path>` | 自定义代理配置文件（文件不存在或没有 URL 会直接报错） |
 | `-NoAutoDetect` | 禁止环境变量、系统代理和常见端口回退 |
 | `-NoProbe` | 跳过 curl HTTP 验证，仅检查 TCP 端口 |
-| `-ProbeUrl <url>` | 自定义代理验证 URL |
+| `-ProbeUrl <url>` | 指定唯一探测地址。ChatGPT 默认先测 `chatgpt.com/robots.txt`，失败再测 Google。探测通过只表示代理可达，不能验证登录或模型对话。 |
 | `-TargetPath <path>` | 手动指定目标 exe/命令路径 |
 | `-DryRun` | 只显示解析和启动计划 |
 | `-Restart` | 仅 GUI：强制关闭目标**整个进程树**后重启 |

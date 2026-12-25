@@ -24,7 +24,7 @@ Extract the entire project, keep your local proxy client running, and **double-c
 
 1. Start a local SOCKS5 proxy on `7897` or `12450`. Double-click **`环境配置.cmd`** in the project folder and approve elevation when prompted.
 2. Wait for `Ready`. Setup reuses existing components, installs [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) and Windows Packet Filter when needed, prepares Mihomo and checks connectivity. It stops on incompatible configuration without overwriting it. If prompted to reboot, run setup again afterwards.
-3. Open `Gemini-Proxy.exe` for [Gemini](#proxying-gemini). For a [local gateway](#local-gateway), start the gateway before the app launcher so it can detect the gateway and apply rules. No Gemini installation is required for gateways.
+3. Open `Gemini-Proxy.exe` for [Gemini](#proxying-gemini). [Local gateways](#local-gateway) do not require Gemini. ChatGPT and Codex CLI can start Magpie automatically after registration.
 
 Downloads try the third-party accelerator `gh-proxy.com` first, then GitHub via local proxies and directly on failure or SHA-256 mismatch. Only files matching pinned hashes are used. The official installer may need internet access for dependencies. Setup does not install your upstream proxy client, change Windows proxy settings or enable TUN.
 
@@ -111,6 +111,15 @@ You can also specify a proxy explicitly, overriding the config file:
 <a id="local-gateway"></a>
 ### On-demand proxying for local model gateways
 
+**Magpie auto-start for ChatGPT and Codex CLI**
+
+1. **Register once.** Complete environment setup and configure the client for local Magpie, for example `http://127.0.0.1:3425/backend-api/codex`. Start Magpie, then open `ChatGPT-Proxy.exe` or `Codex-Proxy.exe`. The launcher checks the model API and records the executable path in a local ProxiFyre rule. The optional `Magpie-Proxy.cmd` starts Magpie separately if it is on PATH.
+2. **Daily use.** Open the usual launcher. Auto-start requires a loopback address, port `3425`, path `/backend-api/codex`, and exactly one valid Magpie path in the enabled project rule. The launcher reuses running gateways and starts Magpie in the tray only when the port is free and Magpie is stopped. Register again after moving Magpie. Start other gateways manually.
+3. **Upgrading.** Wait for requests to finish, then quit Magpie or Gemini from the tray once and reopen the corresponding launcher. Existing processes, including Magpie started at Windows login, retain their original environment.
+
+New Gemini and auto-started Magpie processes receive HTTP proxy variables. Components that honor them can delegate resolution to the relay. Other components may still require local DNS. The ProxiFyre DNS mode stays unchanged.
+
+
 Normally the launcher sets a proxy for the target process. With a separate gateway such as Magpie, the gateway opens the upstream connection. At launch, Agent-Proxy checks the selected endpoint, its local listener and the model API before routing the gateway through ProxiFyre.
 
 | Launcher | Gateway selection |
@@ -125,7 +134,7 @@ Normally the launcher sets a proxy for the target process. With a separate gatew
 **First-time setup for a local gateway**
 
 1. Run the optional environment setup above. Gateway mode does not require Gemini.
-2. Configure the client, start the gateway, then run the corresponding `*-Proxy.exe`. Rule changes may trigger a Windows elevation prompt. The launcher backs up `app-config.json` and restarts the service only for changes. A restart may briefly interrupt other proxied connections.
+2. For initial discovery, configure the client, start the gateway, then run the corresponding `*-Proxy.exe`. Rule changes may trigger a Windows elevation prompt. The launcher backs up `app-config.json` and restarts the service only for changes. A restart may briefly interrupt other proxied connections.
 3. Run the launcher again after switching or updating gateways. The relay listens on `127.0.0.1:17897`, preferring Clash Verge on `7897` with `12450` as backup. Full-path rules cover all network traffic from matching instances, including non-model requests.
 
 For Grok Build already configured to use a local gateway, replace the example URL and run both commands in the same PowerShell window. The variable only tells the launcher where to check. It does not change the client's model settings.
@@ -135,7 +144,7 @@ $env:REAGY_GROKBUILD_GATEWAY_URL = 'http://127.0.0.1:3425/v1'
 .\GrokBuild-Proxy.exe
 ```
 
-**When no gateway is detected**, the standard launcher skips ProxiFyre configuration, service checks and relay startup. Existing rules and shared services remain untouched. If the client still points to an offline gateway, start it or switch the client back to the official service.
+**Without a local gateway configured**, standard launchers skip gateway rules and relay startup. Existing rules and shared services remain untouched. If an offline gateway is ineligible for auto-start, start it manually or switch to the official service.
 
 <details>
 <summary>Detection limits and troubleshooting</summary>
@@ -202,7 +211,7 @@ Key behaviors:
 | `-ConfigFile <path>` | Custom proxy config file (fails if missing or empty) |
 | `-NoAutoDetect` | Disable fallback to env vars, system proxy, and common ports |
 | `-NoProbe` | Skip `curl.exe` HTTP probe; only check TCP reachability |
-| `-ProbeUrl <url>` | Custom HTTP verification URL |
+| `-ProbeUrl <url>` | Override the probe with a single URL. ChatGPT tries `chatgpt.com/robots.txt` then Google by default. Success checks proxy connectivity only, not sign-in or model requests. |
 | `-TargetPath <path>` | Manually specify target `.exe` or command path |
 | `-DryRun` | Print resolved plan without launching |
 | `-Restart` | GUI only: close the target's **entire process tree** and relaunch |
