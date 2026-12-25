@@ -24,7 +24,7 @@ Extract the entire project, keep your local proxy client running, and **double-c
 
 1. Start a local SOCKS5 proxy on `7897` or `12450`. Double-click **`环境配置.cmd`** in the project folder and approve elevation when prompted.
 2. Wait for `Ready`. Setup reuses existing components, installs [ProxiFyre 2.11.0](https://github.com/wiresock/proxifyre/releases/tag/v2.11.0) and Windows Packet Filter when needed, prepares Mihomo and checks connectivity. It stops on incompatible configuration without overwriting it. If prompted to reboot, run setup again afterwards.
-3. Open `Gemini-Proxy.exe` for [Gemini](#proxying-gemini). [Local gateways](#local-gateway) do not require Gemini. ChatGPT and Codex CLI can start Magpie automatically after registration.
+3. Open `Gemini-Proxy.exe` for [Gemini](#proxying-gemini). [Local gateways](#local-gateway) do not require Gemini. Eligible standalone gateways need a manual start only for registration.
 
 Downloads try the third-party accelerator `gh-proxy.com` first, then GitHub via local proxies and directly on failure or SHA-256 mismatch. Only files matching pinned hashes are used. The official installer may need internet access for dependencies. Setup does not install your upstream proxy client, change Windows proxy settings or enable TUN.
 
@@ -111,14 +111,15 @@ You can also specify a proxy explicitly, overriding the config file:
 <a id="local-gateway"></a>
 ### On-demand proxying for local model gateways
 
-**Magpie auto-start for ChatGPT and Codex CLI**
+**Local model gateway auto-start**
 
-1. **Register once.** Complete environment setup and configure the client for local Magpie, for example `http://127.0.0.1:3425/backend-api/codex`. Start Magpie, then open `ChatGPT-Proxy.exe` or `Codex-Proxy.exe`. The launcher checks the model API and records the executable path in a local ProxiFyre rule. The optional `Magpie-Proxy.cmd` starts Magpie separately if it is on PATH.
-2. **Daily use.** Open the usual launcher. Auto-start requires a loopback address, port `3425`, path `/backend-api/codex`, and exactly one valid Magpie path in the enabled project rule. The launcher reuses running gateways and starts Magpie in the tray only when the port is free and Magpie is stopped. Register again after moving Magpie. Start other gateways manually.
-3. **Upgrading.** Wait for requests to finish, then quit Magpie or Gemini from the tray once and reopen the corresponding launcher. Existing processes, including Magpie started at Windows login, retain their original environment.
+1. **Register once.** Complete environment setup and select a local model endpoint such as `http://127.0.0.1:9137/custom/v1` using the table below. Start the gateway, then open the matching `*-Proxy.exe`. The launcher checks the listener and model API, applies the proxy rule and registers the listening executable.
+2. **Daily use.** Open the usual launcher. It reuses running gateways. When the port is free, it checks the client rule, endpoint, path and SHA-256 before starting the gateway with process-specific proxy settings and checking the API again. Register again after changing endpoints, moving or updating the executable.
+3. **Scope.** Standalone programs in the current Windows session must start without arguments. Magpie also supports registration from `gui` or `tray` and starts in tray mode. Start services, containers, shared runtimes and programs requiring custom arguments yourself. Existing processes retain their environment. Finish active requests and quit old instances once when switching.
 
-New Gemini and auto-started Magpie processes receive HTTP proxy variables. Components that honor them can delegate resolution to the relay. Other components may still require local DNS. The ProxiFyre DNS mode stays unchanged.
+Records under `%LOCALAPPDATA%\reagy\gateways` contain only the executable path, file hash and auto-start eligibility. Filenames are derived from the rule and endpoint. Command lines and credentials are not saved. ChatGPT and Codex CLI share a registration rule.
 
+New Gemini and auto-started gateway processes receive HTTP proxy variables. Components that honor them can delegate resolution to the relay. Other components may still depend on local DNS. The launcher does not enable global DNS forwarding.
 
 Normally the launcher sets a proxy for the target process. With a separate gateway such as Magpie, the gateway opens the upstream connection. At launch, Agent-Proxy checks the selected endpoint, its local listener and the model API before routing the gateway through ProxiFyre.
 

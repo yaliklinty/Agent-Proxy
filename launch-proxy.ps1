@@ -1022,7 +1022,7 @@ try {
     if ($Target -ne 'Gemini' -and !$DryRun) {
         $syncFile = Join-Path $PSScriptRoot 'sync-gateway-proxifyre.ps1'
         $plan = $null
-        $magpiePath = $null
+        $gatewayExe = $null
         try {
             . (Join-Path $PSScriptRoot 'gateway-discovery.ps1')
             . (Join-Path $PSScriptRoot 'relay-process.ps1')
@@ -1030,16 +1030,20 @@ try {
             if ($Target -eq 'CodexCli') { $selection = Get-GatewaySelection $TargetArgs }
             $selection.Harness = $Target
             $plan = & $syncFile @selection
-            if (!$plan -and $Target -in @('ChatGPT','CodexCli')) {
+            if (!$plan) {
                 $endpoints = @{}
-                $null = Get-HarnessGatewayPorts @selection -Endpoints $endpoints
-                $magpiePath = Get-ManagedMagpie $endpoints[3425] $Target (Join-Path $env:ProgramFiles 'ProxiFyre\app-config.json')
+                $ports = @(Get-HarnessGatewayPorts @selection -Endpoints $endpoints)
+                if ($ports.Count -eq 1) {
+                    $endpoint = $endpoints[$ports[0]]
+                    $gatewayExe = Get-RegisteredGateway $endpoint $Target (Join-Path $env:ProgramFiles 'ProxiFyre\app-config.json')
+                }
             }
         } catch { Write-Log "Gateway discovery skipped: $($_.Exception.Message)" }
-        if ($magpiePath) {
-            Start-ManagedMagpie $magpiePath $endpoints[3425]
+        if ($gatewayExe) {
+            if ((Get-Service ProxiFyreService).Status -ne 'Running') { throw 'Start ProxiFyreService for the model gateway.' }
+            Start-RegisteredGateway $gatewayExe $endpoint $Target
             $plan = & $syncFile @selection
-            if (!$plan -or $magpiePath -notin $plan.Paths) { throw 'Could not verify the configured Magpie gateway.' }
+            if (!$plan -or $gatewayExe -ne $plan.Listener -or $gatewayExe -notin $plan.Paths) { throw 'Could not verify the configured gateway.' }
         }
         if ($plan) {
             if ((Get-Service ProxiFyreService).Status -ne 'Running') { throw 'Start ProxiFyreService for the model gateway.' }
@@ -1053,6 +1057,8 @@ try {
                 $sync = Start-Process $ps -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $syncArgs
                 if ($sync.ExitCode -ne 0 -or (& $syncFile @selection).Changed) { throw 'ProxiFyre gateway update failed. Check the service and Codex configuration.' }
             }
+            try { Save-GatewayRegistration $plan }
+            catch { Write-Log "Gateway auto-start registration skipped: $($_.Exception.Message)" }
         }
     }
     if ($DryRun) {

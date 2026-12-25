@@ -26,25 +26,70 @@ function Get-ManagedMagpie([uri]$Endpoint,[string]$Harness,[string]$RuleFile) {
     if ($paths.Count -eq 1) { return $paths[0] }
 }
 
-function Start-ManagedMagpie([string]$Exe,[uri]$Endpoint) {
-    $gate = [Threading.Mutex]::new($false,'Local\AgentProxy-Magpie-Start')
+function Get-GatewayRecordPath([uri]$Endpoint,[string]$RuleId) {
+    if (!$Endpoint -or !$Endpoint.IsLoopback -or $Endpoint.UserInfo -or
+        $Endpoint.Scheme -notin @('http','https') -or $RuleId -notmatch '^agent-proxy-auto-gateways(-[a-z]+)?$') { return }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes("$RuleId|$($Endpoint.AbsoluteUri)")
+        $key = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-','')
+        Join-Path $env:LOCALAPPDATA "reagy\gateways\$key.json"
+    } finally { $sha.Dispose() }
+}
+
+function Save-GatewayRegistration($Plan) {
+    $exe = $Plan.Listener
+    if (!$exe -or $exe -notin $Plan.Paths -or !(Test-DedicatedGateway $exe)) { return }
+    $file = Get-GatewayRecordPath $Plan.Endpoint $Plan.RuleId
+    if (!$file) { return }
+    $ownerIds = @(Get-NetTCPConnection -State Listen -LocalPort $Plan.Endpoint.Port -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty OwningProcess -Unique)
+    if ($ownerIds.Count -ne 1) { return }
+    $owner = Get-CimInstance Win32_Process -Filter "ProcessId=$($ownerIds[0])" -Property ExecutablePath,CommandLine,SessionId
+    if ($owner.ExecutablePath -ne $exe -or $owner.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) { return }
+    # Never store or replay command lines, credentials or service arguments.
+    $plain = $owner.CommandLine -match '^\s*(?:"[^"]+"|\S+)\s*$'
+    $magpie = [IO.Path]::GetFileName($exe) -eq 'magpie.exe' -and $owner.CommandLine -match '^\s*(?:"[^"]+"|\S+)\s+(tray|gui)\s*$'
+    $record = @{ Path=$exe; Hash=(Get-FileHash -LiteralPath $exe).Hash; CanStart=($plain -or $magpie) }
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path $file)
+    [IO.File]::WriteAllText($file,($record | ConvertTo-Json -Compress))
+}
+
+function Get-RegisteredGateway([uri]$Endpoint,[string]$Harness,[string]$RuleFile) {
+    $id = 'agent-proxy-auto-gateways'
+    if ($Harness -notin @('ChatGPT','CodexCli')) { $id += '-' + $Harness.ToLowerInvariant() }
+    $file = Get-GatewayRecordPath $Endpoint $id
+    if (!$file -or !(Test-Path -LiteralPath $RuleFile -PathType Leaf)) { return }
+    if (!(Test-Path -LiteralPath $file)) { return Get-ManagedMagpie $Endpoint $Harness $RuleFile }
+    $record = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+    $exe = $record.Path
+    if ($record.CanStart -isnot [bool] -or !$record.CanStart -or !(Test-DedicatedGateway $exe)) { return }
+    $config = [IO.File]::ReadAllText($RuleFile) | ConvertFrom-Json
+    $rules = @($config.proxies | Where-Object { $_.id -eq $id })
+    if ($rules.Count -ne 1 -or $rules[0].enabled -eq $false -or
+        $rules[0].socks5ProxyEndpoint -ne '127.0.0.1:17897' -or $exe -notin $rules[0].appNames) { return }
+    if ((Test-Path -LiteralPath $exe -PathType Leaf) -and (Get-FileHash -LiteralPath $exe).Hash -eq $record.Hash) { return $exe }
+}
+
+function Start-RegisteredGateway([string]$Exe,[uri]$Endpoint,[string]$Harness) {
+    $gate = [Threading.Mutex]::new($false,"Local\AgentProxy-Gateway-$($Endpoint.Port)")
     $held = $false
     try {
         try { $held = $gate.WaitOne(30000) } catch [Threading.AbandonedMutexException] { $held = $true }
-        if (!$held) { throw 'Magpie startup is already in progress.' }
+        if (!$held) { throw 'Gateway startup is already in progress.' }
         if (Get-NetTCPConnection -State Listen -LocalPort $Endpoint.Port -ErrorAction SilentlyContinue) { return }
-        if (!(Get-Process magpie -ErrorAction SilentlyContinue)) {
-            & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\launch-gemini-relay.ps1" -RelayOnly
-            if ($LASTEXITCODE) { throw 'Cannot start the Magpie relay.' }
+        if (!(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | Where-Object Path -eq $Exe)) {
+            & "$PSScriptRoot\launch-gemini-relay.ps1" -RelayOnly -GenericProbe:($Harness -notin @('ChatGPT','CodexCli'))
+            if ($LASTEXITCODE) { throw 'Cannot start the gateway relay.' }
             $info = New-RelayProcess $Exe
-            $info.Arguments = 'tray'
+            if ([IO.Path]::GetFileName($Exe) -eq 'magpie.exe') { $info.Arguments = 'tray' }
             $null = [Diagnostics.Process]::Start($info)
         }
         for ($i=0; $i -lt 20; $i++) {
             if (Test-GatewayApi $Endpoint) { return }
             Start-Sleep -Milliseconds 400
         }
-        throw 'Magpie did not expose a model API on port 3425.'
+        throw "Gateway did not expose a model API on port $($Endpoint.Port)."
     } finally {
         if ($held) { $gate.ReleaseMutex() }
         $gate.Dispose()

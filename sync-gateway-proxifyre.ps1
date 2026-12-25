@@ -11,7 +11,8 @@ if ($ports.Count) {
     $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $ports -ErrorAction SilentlyContinue)
     if (!$listeners.Count) { return }
     $processes = Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate,ExecutablePath
-    $paths = @(Find-GatewayPaths $ports $listeners $processes $endpoints | Sort-Object -Unique)
+    $found = @(Find-GatewayPaths $ports $listeners $processes $endpoints)
+    $paths = @($found | Sort-Object -Unique)
 }
 if (!$paths.Count) { return }
 $file = Join-Path $env:ProgramFiles 'ProxiFyre\app-config.json'
@@ -47,4 +48,5 @@ if ($Apply -and $changed) {
         throw
     }
 }
-[pscustomobject]@{Changed=$changed; Paths=$managed; Ports=$ports}
+# Discovery returns the verified listener first, before any helper processes.
+[pscustomobject]@{Changed=$changed; Paths=$managed; Ports=$ports; Listener=$found[0]; Endpoint=$endpoints[$ports[0]]; RuleId=$ruleId}
