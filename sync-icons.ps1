@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [hashtable]$TargetPaths,
+    [string]$ShortcutDir = [Environment]::GetFolderPath('Desktop'),
     [switch]$Rebuild,
     [switch]$UseBundledIcons,
     [switch]$SkipIconRefresh
@@ -9,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\agent-settings.ps1"
 . "$PSScriptRoot\app-catalog.ps1"
 . "$PSScriptRoot\reagy-targets.ps1"
+. "$PSScriptRoot\shortcut-icons.ps1"
 
 $src = "$PSScriptRoot\src\launchers"
 $csc = @('Framework64','Framework') | ForEach-Object {
@@ -75,6 +77,12 @@ try {
     if ((Split-Path $work -Parent) -eq $AgentRoot -and (Split-Path $work -Leaf) -ceq $leaf) {
         Remove-Item -LiteralPath $work -Recurse -Force
     }
+}
+# Also repair existing links when a launcher already has the right icon.
+# A headless release rebuild must not modify the builder's desktop.
+if (!($Rebuild -and $SkipIconRefresh)) {
+    $launchers = $AgentApps.Values | ForEach-Object { Join-Path $AgentRoot $_.Entry }
+    Sync-LauncherShortcuts -Directory $ShortcutDir -Launchers $launchers -SkipIconRefresh:$SkipIconRefresh
 }
 if ($changed -and !$SkipIconRefresh) {
     $refresh = "$env:SystemRoot\System32\ie4uinit.exe"

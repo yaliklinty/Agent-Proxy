@@ -425,7 +425,13 @@ exit 9
             Assert-True ($null -ne $agLnk) 'install-shortcut.ps1 -InstalledOnly did not create Antigravity (Proxy).lnk'
             $ws = New-Object -ComObject WScript.Shell
             $lnkObj = $ws.CreateShortcut($agLnk.FullName)
-            Assert-True ($lnkObj.IconLocation -ieq ((Join-Path $root 'Antigravity-Proxy.exe') + ',0')) "Shortcut IconLocation should point to Antigravity-Proxy.exe,0, got: $($lnkObj.IconLocation)"
+            $launcher = Join-Path $root 'Antigravity-Proxy.exe'
+            Assert-True ($lnkObj.TargetPath -eq $launcher) 'Shortcut target mismatch'
+            $probe = Join-Path $shortcutTestDir 'expected.ico'
+            Assert-True (Export-ExecutableMainIcon $launcher $probe) 'Missing launcher icon'
+            $hash = (Get-FileHash -LiteralPath $probe).Hash
+            $cached = "$env:LOCALAPPDATA\Agent-Proxy\icons\$hash.ico"
+            Assert-True ($lnkObj.IconLocation -eq "$cached,0" -and (Get-FileHash -LiteralPath $cached).Hash -eq $hash) 'Shortcut must use the current embedded launcher icon'
         }
         Assert-True ($null -eq ($createdLnks | Where-Object { $_.Name -eq 'Claude Code GUI (Proxy).lnk' -and -not (Find-TargetExecutable -TargetName 'ClaudeApp') })) 'Uninstalled ClaudeApp shortcut should have been skipped by -InstalledOnly.'
     } finally {

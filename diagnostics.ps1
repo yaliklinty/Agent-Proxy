@@ -78,7 +78,7 @@ foreach ($key in $AgentApps.Keys) {
 if ($SyncIcons) {
     try {
         & "$PSScriptRoot\sync-icons.ps1" -TargetPaths $targetPaths -WarningVariable iconWarnings -WarningAction SilentlyContinue
-        if ($iconWarnings) { Add-Check '提醒' '部分图标未能更新，请关闭对应启动器后刷新。' }
+        if ($iconWarnings) { Add-Check '提醒' '部分启动器或桌面图标未更新。请关闭对应启动器并检查目录写入权限后刷新。' }
     } catch { Add-Check '提醒' '图标同步失败，请检查目录是否可写。' }
 }
 if ($settings) {

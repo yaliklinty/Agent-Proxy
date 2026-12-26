@@ -4,7 +4,7 @@ using System.IO;
 using System.Windows.Forms;
 using System.Reflection;
 
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
 internal static class ManagerEntry {
     [STAThread]
     static int Main() {

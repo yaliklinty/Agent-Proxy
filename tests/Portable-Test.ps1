@@ -19,6 +19,13 @@ try {
     foreach ($cmd in '环境配置.cmd','环境检测.cmd','Magpie-Proxy.cmd') {
         if ([IO.File]::ReadAllText("$dir\$cmd") -notmatch '%~dp0runtime\\') { throw "Broken path inside $cmd" }
     }
+    # Redirect automatic desktop scans inside this disposable copy, including
+    # the manager's separate background runspace.
+    $sync = "$runtime\sync-icons.ps1"
+    $links = [IO.Directory]::CreateDirectory("$dir\links").FullName
+    $syncBody = [IO.File]::ReadAllText($sync).Replace("[Environment]::GetFolderPath('Desktop')",'"$PSScriptRoot\..\links"')
+    if (!$syncBody.Contains('"$PSScriptRoot\..\links"')) { throw 'Desktop scan was not isolated' }
+    [IO.File]::WriteAllText($sync,$syncBody)
     if ($Manager) {
         & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "$runtime\manager.ps1" -SelfTest
         if ($LASTEXITCODE) { throw 'Manager test failed' }
@@ -33,29 +40,66 @@ try {
         if (!(Export-ExecutableMainIcon $Exe "$dir\check.ico")) { throw "Missing icon: $Exe" }
         (Get-FileHash -LiteralPath "$dir\check.ico").Hash
     }
-    $sync = "$runtime\sync-icons.ps1"
     $cli = "$dir\Agy-Proxy.exe"
     $gui = "$dir\Antigravity-Proxy.exe"
     $originalGui = Get-IconHash $gui
     Copy-Item -LiteralPath $gui -Destination "$dir\fixture.exe"
+    Copy-Item -LiteralPath $cli -Destination "$links\Agy-Proxy.exe"
     $fixture = "$dir\Agent-Proxy.exe"
     $expected = Get-IconHash $fixture
     if ($expected -eq $originalGui) { throw 'Icon fixtures must differ' }
+    $ws = New-Object -ComObject WScript.Shell
+    $iconDir = "$dir\Agent-Proxy\icons"
+    function Assert-LinkIcon($Name,$Target,$Hash) {
+        $link = $ws.CreateShortcut("$links\$Name.lnk")
+        $cache = "$iconDir\$Hash.ico"
+        if ($link.TargetPath -ne $Target -or $link.IconLocation -ne "$cache,0" -or
+            (Get-FileHash -LiteralPath $cache).Hash -ne $Hash) { throw "Wrong shortcut icon for $Name" }
+    }
+    foreach ($name in 'Manual','Resource','Legacy','Custom','Foreign') {
+        $link = $ws.CreateShortcut("$links\$name.lnk")
+        $link.TargetPath = if ($name -eq 'Foreign') { "$links\Agy-Proxy.exe" } else { $cli }
+        $link.WorkingDirectory = $links
+        $link.Description = 'Keep description'
+        $link.Arguments = '--test "two words"'
+        if ($name -eq 'Resource') { $link.IconLocation = "$cli,-32512" }
+        if ($name -eq 'Legacy') { $link.IconLocation = "$cli,0" }
+        if ($name -eq 'Custom') { $link.IconLocation = "$fixture,0" }
+        $link.Save()
+    }
+    $untouched = (Get-FileHash -LiteralPath "$links\Custom.lnk","$links\Foreign.lnk").Hash -join ','
+    & $sync -TargetPaths @{} -SkipIconRefresh -WarningAction Stop
+    foreach ($name in 'Manual','Resource','Legacy') { Assert-LinkIcon $name $cli $originalGui }
     $paths = @{AgyCli="$runtime\manager.ps1"; Antigravity=$fixture}
     & $sync -TargetPaths $paths -SkipIconRefresh -WarningAction Stop
     if ((Get-IconHash $cli) -ne $expected -or (Get-IconHash $gui) -ne $expected) { throw 'GUI or CLI fallback icon mismatch' }
+    foreach ($name in 'Manual','Resource','Legacy') {
+        Assert-LinkIcon $name $cli $expected
+        $link = $ws.CreateShortcut("$links\$name.lnk")
+        if ($link.WorkingDirectory -ne $links -or $link.Description -ne 'Keep description' -or
+            $link.Arguments -ne '--test "two words"') { throw 'Shortcut fields changed' }
+    }
+    $stamp = [IO.File]::GetLastWriteTimeUtc("$links\Manual.lnk")
     $before = (Get-FileHash -LiteralPath $cli).Hash
     & $sync -TargetPaths $paths -SkipIconRefresh -WarningAction Stop
     & $sync -TargetPaths @{} -SkipIconRefresh -WarningAction Stop
     if ((Get-FileHash -LiteralPath $cli).Hash -ne $before) { throw 'Recompiled unchanged or absent app' }
+    if ([IO.File]::GetLastWriteTimeUtc("$links\Manual.lnk") -ne $stamp) { throw 'Rewrote unchanged shortcut' }
+    [IO.File]::Delete("$iconDir\$expected.ico")
+    & $sync -TargetPaths @{} -SkipIconRefresh -WarningAction Stop
+    Assert-LinkIcon 'Manual' $cli $expected
     $paths.AgyCli = "$dir\fixture.exe"
     $lock = [IO.File]::Open($cli,'Open','Read','Read')
     try {
         & $sync -TargetPaths $paths -SkipIconRefresh -WarningVariable blocked -WarningAction SilentlyContinue
         if (!$blocked -or (Get-FileHash -LiteralPath $cli).Hash -ne $before) { throw 'Locked launcher not preserved' }
+        Assert-LinkIcon 'Resource' $cli $expected
     } finally { $lock.Dispose() }
     & $sync -TargetPaths $paths -SkipIconRefresh -WarningAction Stop
     if ((Get-IconHash $cli) -ne $originalGui -or (Get-IconHash $gui) -ne $expected) { throw 'CLI icon priority' }
+    Assert-LinkIcon 'Manual' $cli $originalGui
+    if (((Get-FileHash -LiteralPath "$links\Custom.lnk","$links\Foreign.lnk").Hash -join ',') -ne $untouched) { throw 'Custom or foreign link modified' }
+    'PASS shortcut migration, icon changes, preservation, idempotence and cache repair'
     if ($Manager) {
         $discovery = "$runtime\reagy-targets.ps1"
         $saved = [IO.File]::ReadAllBytes($discovery)
@@ -63,9 +107,9 @@ try {
             Add-Content -LiteralPath $discovery -Encoding ASCII -Value 'function Find-TargetExecutable($TargetName) { if ($TargetName -eq "AgyCli") { "$AgentRoot\Agent-Proxy.exe" } }'
             & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "$runtime\manager.ps1" -SelfTest
             if ($LASTEXITCODE -or (Get-IconHash $cli) -ne $expected) { throw 'Manager did not auto-sync on detection' }
+            Assert-LinkIcon 'Resource' $cli $expected
             & "$runtime\install-shortcut.ps1" -Target AgyCli -SyncIcons -OutputDir "$dir\links"
-            $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$dir\links\Antigravity CLI (Proxy).lnk")
-            if ($link.IconLocation -ne "$cli,0") { throw 'Portable shortcut icon' }
+            Assert-LinkIcon 'Antigravity CLI (Proxy)' $cli $expected
         } finally { [IO.File]::WriteAllBytes($discovery,$saved) }
     }
     if (Get-ChildItem -LiteralPath $dir -Filter '.icons-*' -Force) { throw 'Stale icon workspace' }
@@ -107,9 +151,11 @@ try {
     Remove-Item -LiteralPath "$dir\proxy-url.txt"
     'PASS portable CLI, JSON stdout, working directory, settings, fallback and fixed override'
 
-    $links = "$dir\links"
     1..2 | ForEach-Object { & "$runtime\install-shortcut.ps1" -Target GeminiLogin -OutputDir $links }
-    $ws = New-Object -ComObject WScript.Shell
+    & "$runtime\install-shortcut.ps1" -Target Gemini -OutputDir $links
+    & $sync -TargetPaths @{Gemini=$fixture} -ShortcutDir $links -SkipIconRefresh -WarningAction Stop
+    Assert-LinkIcon 'Gemini (Proxy)' "$dir\Gemini-Proxy.exe" $expected
+    Assert-LinkIcon 'Gemini Login (Proxy)' "$dir\Gemini-Proxy.exe" $expected
     $link = "$links\Gemini Login (Proxy).lnk"
     $shortcut = $ws.CreateShortcut($link)
     if ($shortcut.TargetPath -ne "$dir\Gemini-Proxy.exe" -or $shortcut.Arguments -ne '-LoginBrowser') { throw 'Login target' }

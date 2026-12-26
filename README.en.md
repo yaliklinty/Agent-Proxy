@@ -303,7 +303,9 @@ Use `-All -InstalledOnly` to keep existing shortcuts and include Gemini Login wh
 .\install-shortcut.ps1 -Target GrokBuild                       # Create a single shortcut
 ```
 
-The manager checks installed apps on startup and refresh. It updates a launcher only when its multi-size icon changes. Shortcuts use the launcher icon directly. Running a standalone launcher skips this scan. If an update fails, close the affected launcher, check folder permissions and refresh.
+Opening or refreshing the manager syncs installed app icons to the launchers and the current user's desktop shortcuts. It matches the full launcher path, including manually created or renamed links and Gemini Login. Arguments, working directories and custom icon choices are preserved. Running a standalone launcher skips this scan.
+
+Desktop icons are extracted from the launchers into `%LOCALAPPDATA%\Agent-Proxy\icons`. When an icon changes, the shortcut uses a new filename and Windows receives a refresh notification. Sync leaves unchanged links alone and never creates new shortcuts. If an update fails, close the affected launcher, check folder permissions and refresh.
 
 To sync manually, run `.\runtime\sync-icons.ps1` in the extracted ZIP or `.\sync-icons.ps1` in a checkout. The target EXE takes priority. A CLI without its own icon uses the desktop source below. If no icon is available, the launcher keeps its current one. To force bundled icons in a checkout, run `.\build-launchers.ps1 -UseBundledIcons`.
 

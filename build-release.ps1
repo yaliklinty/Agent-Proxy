@@ -18,7 +18,7 @@ $files = @('agent-settings','app-catalog','cli-launcher','diagnostics','enable-g
     'launch-claude-code','launch-codex','launch-gemini','launch-gemini-netdetour','launch-gemini-relay',
     'launch-grok-app','launch-grokbuild','launch-magpie','launch-proxy','manager','process-manager',
     'proxy-resolver','reagy-args','reagy-targets','relay-process','setup-environment','setup-gateway-proxifyre',
-    'setup-gemini-netdetour','setup-gemini-proxifyre','sync-gateway-proxifyre','sync-icons')
+    'setup-gemini-netdetour','setup-gemini-proxifyre','sync-gateway-proxifyre','sync-icons','shortcut-icons')
 try {
     # Only the forwarding stubs are needed for on-device icon updates.
     $src = [IO.Directory]::CreateDirectory("$runtime\src\launchers").FullName

@@ -378,6 +378,15 @@ public static class ReagyIconExtractor
 
     private delegate bool EnumResNameProc(IntPtr hModule, IntPtr lpszType, IntPtr lpszName, IntPtr lParam);
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern void SHChangeNotify(uint eventId, uint flags, string path, IntPtr unused);
+
+    public static void NotifyUpdated(string path)
+    {
+        // SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT
+        SHChangeNotify(0x2000, 0x2005, path, IntPtr.Zero);
+    }
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern uint ExtractIconEx(string lpszFile, int nIconIndex, IntPtr[] phiconLarge, IntPtr[] phiconSmall, uint nIcons);
 

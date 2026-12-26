@@ -17,14 +17,14 @@ $ErrorActionPreference = 'Stop'
 $here = $AgentRoot
 
 . (Join-Path $PSScriptRoot 'reagy-targets.ps1')
+. "$PSScriptRoot\shortcut-icons.ps1"
 
+$desktop = if ($OutputDir) { $OutputDir } else { [Environment]::GetFolderPath('Desktop') }
+if (!$desktop) { throw 'Could not resolve the Desktop folder.' }
 if ($SyncIcons -and !$Remove) {
-    & "$PSScriptRoot\sync-icons.ps1"
+    & "$PSScriptRoot\sync-icons.ps1" -ShortcutDir $desktop
 }
 
-# Every entry is an .exe launcher with the icon embedded (synced from the
-# installed harness or bundled fallback), so every shortcut - whether created by
-# this script or manually in Explorer - shares the exact same icon source.
 $map = $AgentApps
 $map.GeminiLogin = @{ Entry='Gemini-Proxy.exe'; DefaultName='Gemini Login (Proxy)'; Arguments='-LoginBrowser' }
 
@@ -50,8 +50,6 @@ function New-ProxyShortcut {
     $invalid = [IO.Path]::GetInvalidFileNameChars()
     if ($ShortcutName.IndexOfAny($invalid) -ge 0) { throw "Shortcut name contains invalid characters: $ShortcutName" }
 
-    $desktop = if ($OutputDir) { $OutputDir } else { [Environment]::GetFolderPath('Desktop') }
-    if (-not $desktop) { throw 'Could not resolve the Desktop folder.' }
     if (!$Remove -and $OutputDir -and -not (Test-Path -LiteralPath $desktop -PathType Container)) {
         New-Item -ItemType Directory -Path $desktop -Force | Out-Null
     }
@@ -85,7 +83,8 @@ function New-ProxyShortcut {
     $lnk.TargetPath = $exePath
     $lnk.Arguments = [string]$entry.Arguments
     $lnk.WorkingDirectory = $here
-    $lnk.IconLocation = $exePath + ',0'
+    try { $lnk.IconLocation = (Get-LauncherShortcutIcon $exePath).Location }
+    catch { $lnk.IconLocation = $exePath + ',0' }
     $lnk.Description = "Start $TargetName through the reagy per-process proxy launcher"
     $lnk.Save()
 
