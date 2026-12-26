@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$Offline,[switch]$AsObject)
+param([switch]$Offline,[switch]$AsObject,[switch]$SyncIcons)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\agent-settings.ps1"
 . "$PSScriptRoot\app-catalog.ps1"
@@ -14,6 +14,7 @@ function Write-Log { }
 $report = New-Object Collections.Generic.List[string]
 function Add-Check([string]$Level,[string]$Detail) { $report.Add("[$Level]  $Detail") }
 $apps = @()
+$targetPaths = @{}
 $gateway = $false
 $gemini = $false
 $ruleFile = Join-Path $env:ProgramFiles 'ProxiFyre\app-config.json'
@@ -30,6 +31,7 @@ foreach ($key in $AgentApps.Keys) {
     try {
         $path = Find-TargetExecutable $key
         if ($path) {
+            $targetPaths[$key] = $path
             $installed = $true
             $state = '已安装'
             if (!$app.Cli) {
@@ -73,6 +75,12 @@ foreach ($key in $AgentApps.Keys) {
     } catch { Add-Check '提醒' "$($app.Label) 网关配置无法核对，请检查客户端配置。" }
 }
 
+if ($SyncIcons) {
+    try {
+        & "$PSScriptRoot\sync-icons.ps1" -TargetPaths $targetPaths -WarningVariable iconWarnings -WarningAction SilentlyContinue
+        if ($iconWarnings) { Add-Check '提醒' '部分图标未能更新，请关闭对应启动器后刷新。' }
+    } catch { Add-Check '提醒' '图标同步失败，请检查目录是否可写。' }
+}
 if ($settings) {
     # Match the launcher defaults explicitly, even when called in an existing runspace.
     $Port = 0

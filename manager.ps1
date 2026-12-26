@@ -118,6 +118,7 @@ function Set-DiagnosticResult($Data) {
     if (!$Data.Report -or $Data.Apps.Count -ne $rows.Count) { throw '环境检查未返回完整结果。' }
     foreach ($item in $Data.Apps) {
         $cells = $rows[$item.Key]
+        $cells[0].Source = Get-LauncherImage (Join-Path $AgentRoot $AgentApps[$item.Key].Entry)
         $cells[1].IsEnabled = $item.Installed
         $cells[2].Text = $item.State
         $cells[2].Foreground = if ($item.Installed) { '#08786E' } else { '#758497' }
@@ -151,7 +152,7 @@ function Start-Worker([string]$Mode) {
                 })
             }
             default {
-                $null = $worker.AddCommand("$PSScriptRoot\diagnostics.ps1").AddParameter('AsObject').AddParameter('Offline',($Mode -ne 'Online'))
+                $null = $worker.AddCommand("$PSScriptRoot\diagnostics.ps1").AddParameter('AsObject').AddParameter('Offline',($Mode -ne 'Online')).AddParameter('SyncIcons')
                 $ui.CopyReport.IsEnabled = $false
             }
         }

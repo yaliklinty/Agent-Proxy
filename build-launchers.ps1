@@ -16,8 +16,6 @@ $srcDir = Join-Path $here 'src\launchers'
 $iconDir = Join-Path $here 'icons'
 $binDir = Join-Path $here 'bin'
 
-. (Join-Path $here 'reagy-targets.ps1')
-
 $csc = @(
     (Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'),
     (Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe')
@@ -42,45 +40,4 @@ $spawnOut = Join-Path $binDir 'reagy-spawn.exe'
 if ($LASTEXITCODE -ne 0) { throw 'csc failed for bin\reagy-spawn.exe' }
 Write-Host ("Built bin\reagy-spawn.exe ({0} bytes)" -f (Get-Item $spawnOut).Length)
 
-. "$PSScriptRoot\app-catalog.ps1"
-$map = $AgentApps.Values
-
-$tempIcons = New-Object System.Collections.Generic.List[string]
-try {
-    foreach ($item in $map) {
-        $source = Join-Path $srcDir ($item.Entry + '.cs')
-        $fallbackIcon = Join-Path $iconDir $item.Icon
-        $out = Join-Path $here $item.Entry
-        if (-not (Test-Path -LiteralPath $source)) { throw "Missing source: $source" }
-        if (-not (Test-Path -LiteralPath $fallbackIcon)) { throw "Missing icon: $fallbackIcon" }
-
-        $chosenIcon = $fallbackIcon
-        $iconOrigin = 'bundled:' + $item.Icon
-        if (-not $UseBundledIcons) {
-            foreach ($srcTarget in $item.Sources) {
-                $targetExe = Find-TargetExecutable -TargetName $srcTarget
-                if (-not $targetExe) { continue }
-                $tmpIco = Join-Path $env:TEMP ('reagy-sync-icon-' + [guid]::NewGuid().ToString('N') + '.ico')
-                if (Export-ExecutableMainIcon -ExecutablePath $targetExe -OutputIcoPath $tmpIco) {
-                    $tempIcons.Add($tmpIco)
-                    $chosenIcon = $tmpIco
-                    $iconOrigin = 'synced:' + $targetExe
-                    break
-                }
-            }
-        }
-
-        & $csc /nologo /target:exe /platform:anycpu /out:$out /win32icon:$chosenIcon $shared $source
-        if ($LASTEXITCODE -ne 0) { throw "csc failed for $($item.Entry)" }
-        Write-Host ("Built {0} ({1} bytes) [{2}]" -f $item.Entry, (Get-Item $out).Length, $iconOrigin)
-    }
-
-    $ie4uinit = Join-Path $env:SystemRoot 'System32\ie4uinit.exe'
-    if (!$SkipIconRefresh -and (Test-Path -LiteralPath $ie4uinit -PathType Leaf)) {
-        try { & $ie4uinit -show | Out-Null } catch { }
-    }
-} finally {
-    foreach ($tmp in $tempIcons) {
-        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-    }
-}
+& "$PSScriptRoot\sync-icons.ps1" -Rebuild -UseBundledIcons:$UseBundledIcons -SkipIconRefresh:$SkipIconRefresh

@@ -19,6 +19,7 @@ Thumbs.db
 
 settings.json
 dist/
+.icons-*/
 *.local.npsx
 *.pdb
 *.pfx

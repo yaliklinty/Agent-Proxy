@@ -57,6 +57,7 @@ Start-Sleep -Milliseconds 500
 $proxyUrl = "http://127.0.0.1:$port"
 $outFile = Join-Path $env:TEMP ("reagy-grok-out-$tag.txt")
 $errFile = Join-Path $env:TEMP ("reagy-grok-err-$tag.txt")
+$launcher = $null
 
 try {
     $oldKey = [Environment]::GetEnvironmentVariable('XAI_API_KEY', 'Process')
@@ -75,9 +76,6 @@ try {
             Start-Sleep -Milliseconds 300
         }
 
-        Get-Process -Name grok -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-        if (-not $launcher.HasExited) { Stop-Process -Id $launcher.Id -Force -ErrorAction SilentlyContinue }
-
         Assert-True $seen 'grok did not open any tunnel through the injected proxy (HTTP(S)_PROXY not honoured?).'
         $lines = Get-Content -LiteralPath $log
         $tunnel = @($lines | Where-Object { $_ -match 'CONNECT ' })
@@ -88,7 +86,11 @@ try {
         [Environment]::SetEnvironmentVariable('XAI_API_KEY', $oldKey, 'Process')
     }
 } finally {
-    Get-Process -Name grok -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    if ($launcher -and !$launcher.HasExited) {
+        Get-CimInstance Win32_Process -Filter "Name='grok.exe' AND ParentProcessId=$($launcher.Id)" |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        if (!$launcher.WaitForExit(3000)) { $launcher.Kill() }
+    }
     Remove-Item -LiteralPath $outFile, $errFile, $log -Force -ErrorAction SilentlyContinue
     New-Item -ItemType File -Path $stopFile -Force | Out-Null
     Wait-Job $job -Timeout 5 | Out-Null

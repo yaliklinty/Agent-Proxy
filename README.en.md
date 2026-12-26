@@ -6,7 +6,7 @@
 
 Open **`Agent-Proxy.exe`** for a Chinese-language desktop manager with app discovery, a CLI working directory picker, diagnostics and shortcut management. Closing it leaves launched apps and any on-demand relay running. Independent launchers still work on their own.
 
-Extract the portable ZIP to a writable folder. Keep `runtime` intact. Script paths in this guide assume the source tree. In the ZIP, scripts live under `runtime\` and EXEs, `settings.json` and proxy override files live at the top level. Building, syncing icons and tests require the source tree.
+Extract the portable ZIP to a writable folder. Keep `runtime` intact. Script paths in this guide assume the source tree. In the ZIP, scripts live under `runtime\` and EXEs, `settings.json` and proxy override files live at the top level. The manager syncs icons automatically. Full builds and tests require the source tree.
 
 The manager runs local checks on opening. Use **联网检测** or `环境检测.cmd` for Google and ChatGPT probes via the proxy and checks of configured local model APIs. The shareable report includes app names, status and ports. It omits paths, credentials and command lines. A probe does not verify account access.
 
@@ -299,27 +299,29 @@ Use `-All -InstalledOnly` to keep existing shortcuts and include Gemini Login wh
 
 ```powershell
 .\install-shortcut.ps1 -All -InstalledOnly -SyncIcons -Force   # Create shortcuts only for detected targets and sync official icons
-.\install-shortcut.ps1 -All -Force                             # Create all 8 shortcuts
+.\install-shortcut.ps1 -All -Force                             # Create all shortcuts
 .\install-shortcut.ps1 -Target GrokBuild                       # Create a single shortcut
 ```
 
-> Icon note: Every shortcut points directly to its `*-Proxy.exe` launcher, so shortcuts created by script or manually in Explorer share the exact same icon. Running `.\build-launchers.ps1` (or passing `-SyncIcons`) extracts multi-size official icons from installed target executables on your machine and embeds them into `*-Proxy.exe`, falling back to matching brand icons or `icons\*.ico` for CLI tools without embedded icons. Pass `.\build-launchers.ps1 -UseBundledIcons` to force bundled fallback icons only.
+The manager checks installed apps on startup and refresh. It updates a launcher only when its multi-size icon changes. Shortcuts use the launcher icon directly. Running a standalone launcher skips this scan. If an update fails, close the affected launcher, check folder permissions and refresh.
 
-Generated shortcuts:
+To sync manually, run `.\runtime\sync-icons.ps1` in the extracted ZIP or `.\sync-icons.ps1` in a checkout. The target EXE takes priority. A CLI without its own icon uses the desktop source below. If no icon is available, the launcher keeps its current one. To force bundled icons in a checkout, run `.\build-launchers.ps1 -UseBundledIcons`.
 
-| Shortcut | Target | Icon |
+| Shortcut | Launcher | Desktop icon source |
 |---|---|---|
-| Antigravity (Proxy) | `Antigravity-Proxy.exe` | Embedded `icons\antigravity.ico` |
-| Antigravity CLI (Proxy) | `Agy-Proxy.exe` | Embedded `icons\antigravity.ico` |
-| Codex (Proxy) | `Codex-Proxy.exe` | Embedded `icons\codex.ico` |
-| Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | Embedded `icons\claude.ico` |
-| Grok Build (Proxy) | `GrokBuild-Proxy.exe` | Embedded `icons\grok.ico` |
-| ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | Synced from `ChatGPT.exe` (fallback `icons\codex.ico`) |
-| Gemini (Proxy) | `Gemini-Proxy.exe` | Synced from Gemini (fallback `icons\gemini.ico`) |
-| Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | Embedded `icons\claude-gui.ico` |
-| Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | Embedded `icons\grok-gui.ico` |
+| Antigravity (Proxy) | `Antigravity-Proxy.exe` | Antigravity |
+| Antigravity CLI (Proxy) | `Agy-Proxy.exe` | Antigravity |
+| Codex (Proxy) | `Codex-Proxy.exe` | ChatGPT |
+| Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | Claude Desktop |
+| Grok Build (Proxy) | `GrokBuild-Proxy.exe` | Grok Desktop |
+| ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | ChatGPT |
+| Gemini (Proxy) | `Gemini-Proxy.exe` | Gemini |
+| Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | Claude Desktop |
+| Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | Grok Desktop |
 
-**Why `.exe` entries instead of `.cmd`?** Windows assigns a single global icon per `.cmd` extension rather than per-file icons. Each entry is therefore compiled into a tiny `*-Proxy.exe` (~32–47 KB) with its brand `.ico` embedded via `/win32icon`. At runtime it simply forwards `argv` to the matching `launch-*.ps1`, returns its exit code, and pauses on non-zero exits. Legacy `.cmd` wrappers are preserved in `_cmd-legacy\` and work both from `_cmd-legacy\` and the root directory.
+Bundled icons for Claude and Grok come from the [Claude Windows installer](https://claude.com/download) and [Grok documentation](https://docs.grok.com/). Sync uses local files only.
+
+**Why `.exe` entries instead of `.cmd`?** Windows assigns a single global icon per `.cmd` extension rather than per-file icons. Each entry is therefore compiled into a tiny `*-Proxy.exe` with its brand `.ico` embedded via `/win32icon`. At runtime it simply forwards `argv` to the matching `launch-*.ps1`, returns its exit code, and pauses on non-zero exits. Legacy `.cmd` wrappers are preserved in `_cmd-legacy\` and work both from `_cmd-legacy\` and the root directory.
 
 **Build note:** All `.exe` binaries are compiled with .NET Framework `csc.exe` and run on Windows 10/11 out of the box (.NET Framework 4.x). Editing `launch-*.ps1` does not require rebuilding; rebuild with `.\build-launchers.ps1` only when changing icons or `src\launchers\*.cs`.
 

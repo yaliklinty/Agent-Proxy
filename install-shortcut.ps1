@@ -18,9 +18,8 @@ $here = $AgentRoot
 
 . (Join-Path $PSScriptRoot 'reagy-targets.ps1')
 
-if ($SyncIcons) {
-    & (Join-Path $here 'build-launchers.ps1')
-    if ($LASTEXITCODE -ne 0) { throw 'build-launchers.ps1 failed while syncing icons.' }
+if ($SyncIcons -and !$Remove) {
+    & "$PSScriptRoot\sync-icons.ps1"
 }
 
 # Every entry is an .exe launcher with the icon embedded (synced from the

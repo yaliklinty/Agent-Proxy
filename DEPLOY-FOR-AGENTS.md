@@ -161,7 +161,7 @@ Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue |
 .\install-shortcut.ps1 -All -InstalledOnly -SyncIcons -Force
 ```
 
-说明：`-InstalledOnly` 只为当前系统实际检测到的 harness 生成快捷方式；`-SyncIcons` 会先调用 `build-launchers.ps1` 自动提取已安装官方应用的内嵌多尺寸图标并重编 `*-Proxy.exe`（未安装或无图标的 CLI 自动回退 `icons\` 兜底）。所有快捷方式 `IconLocation` 统一指向 `*-Proxy.exe,0`，与手动右键创建的快捷方式来源完全一致。8 个目标的 `.cmd` 入口均保留在 `_cmd-legacy\` 里（已支持从 `_cmd-legacy\` 或根目录直接运行）；改了 `src\launchers\*.cs` 或想单独同步官方图标时直接运行 `build-launchers.ps1`。
+`-InstalledOnly` 只为已检测到的目标创建快捷方式。`-SyncIcons` 先运行 `sync-icons.ps1`，只重编图标发生变化的启动器。CLI 没有内嵌图标时会尝试同品牌桌面应用，找不到来源时保留当前图标。快捷方式的 `IconLocation` 统一指向 `*-Proxy.exe,0`。管理工具打开和刷新时也会自动同步，便携包无需另行下载源码。修改 C# 源码后请运行 `build-launchers.ps1`。
 
 ## 9. 故障排查
 

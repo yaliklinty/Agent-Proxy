@@ -18,8 +18,13 @@ $files = @('agent-settings','app-catalog','cli-launcher','diagnostics','enable-g
     'launch-claude-code','launch-codex','launch-gemini','launch-gemini-netdetour','launch-gemini-relay',
     'launch-grok-app','launch-grokbuild','launch-magpie','launch-proxy','manager','process-manager',
     'proxy-resolver','reagy-args','reagy-targets','relay-process','setup-environment','setup-gateway-proxifyre',
-    'setup-gemini-netdetour','setup-gemini-proxifyre','sync-gateway-proxifyre')
+    'setup-gemini-netdetour','setup-gemini-proxifyre','sync-gateway-proxifyre','sync-icons')
 try {
+    # Only the forwarding stubs are needed for on-device icon updates.
+    $src = [IO.Directory]::CreateDirectory("$runtime\src\launchers").FullName
+    foreach ($file in @('ProxyEntry.cs') + @($AgentApps.Values | ForEach-Object { $_.Entry + '.cs' })) {
+        Copy-Item -LiteralPath "$PSScriptRoot\src\launchers\$file" -Destination $src
+    }
     foreach ($name in $files) { Copy-Item -LiteralPath "$PSScriptRoot\$name.ps1" -Destination $runtime }
     foreach ($name in 'manager.xaml','gemini-relay.yaml','settings.example.json','README.md','README.en.md','LICENSE') {
         Copy-Item -LiteralPath "$PSScriptRoot\$name" -Destination $runtime

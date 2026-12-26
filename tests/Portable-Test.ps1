@@ -28,6 +28,48 @@ try {
     . "$runtime\agent-settings.ps1"
     . "$runtime\app-catalog.ps1"
     if ($AgentRoot -ne $dir -or $AgentApps.Count -ne 9) { throw 'Portable directory or app catalog' }
+    . "$runtime\reagy-targets.ps1"
+    function Get-IconHash([string]$Exe) {
+        if (!(Export-ExecutableMainIcon $Exe "$dir\check.ico")) { throw "Missing icon: $Exe" }
+        (Get-FileHash -LiteralPath "$dir\check.ico").Hash
+    }
+    $sync = "$runtime\sync-icons.ps1"
+    $cli = "$dir\Agy-Proxy.exe"
+    $gui = "$dir\Antigravity-Proxy.exe"
+    $originalGui = Get-IconHash $gui
+    Copy-Item -LiteralPath $gui -Destination "$dir\fixture.exe"
+    $fixture = "$dir\Agent-Proxy.exe"
+    $expected = Get-IconHash $fixture
+    if ($expected -eq $originalGui) { throw 'Icon fixtures must differ' }
+    $paths = @{AgyCli="$runtime\manager.ps1"; Antigravity=$fixture}
+    & $sync -TargetPaths $paths -SkipIconRefresh -WarningAction Stop
+    if ((Get-IconHash $cli) -ne $expected -or (Get-IconHash $gui) -ne $expected) { throw 'GUI or CLI fallback icon mismatch' }
+    $before = (Get-FileHash -LiteralPath $cli).Hash
+    & $sync -TargetPaths $paths -SkipIconRefresh -WarningAction Stop
+    & $sync -TargetPaths @{} -SkipIconRefresh -WarningAction Stop
+    if ((Get-FileHash -LiteralPath $cli).Hash -ne $before) { throw 'Recompiled unchanged or absent app' }
+    $paths.AgyCli = "$dir\fixture.exe"
+    $lock = [IO.File]::Open($cli,'Open','Read','Read')
+    try {
+        & $sync -TargetPaths $paths -SkipIconRefresh -WarningVariable blocked -WarningAction SilentlyContinue
+        if (!$blocked -or (Get-FileHash -LiteralPath $cli).Hash -ne $before) { throw 'Locked launcher not preserved' }
+    } finally { $lock.Dispose() }
+    & $sync -TargetPaths $paths -SkipIconRefresh -WarningAction Stop
+    if ((Get-IconHash $cli) -ne $originalGui -or (Get-IconHash $gui) -ne $expected) { throw 'CLI icon priority' }
+    if ($Manager) {
+        $discovery = "$runtime\reagy-targets.ps1"
+        $saved = [IO.File]::ReadAllBytes($discovery)
+        try {
+            Add-Content -LiteralPath $discovery -Encoding ASCII -Value 'function Find-TargetExecutable($TargetName) { if ($TargetName -eq "AgyCli") { "$AgentRoot\Agent-Proxy.exe" } }'
+            & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "$runtime\manager.ps1" -SelfTest
+            if ($LASTEXITCODE -or (Get-IconHash $cli) -ne $expected) { throw 'Manager did not auto-sync on detection' }
+            & "$runtime\install-shortcut.ps1" -Target AgyCli -SyncIcons -OutputDir "$dir\links"
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$dir\links\Antigravity CLI (Proxy).lnk")
+            if ($link.IconLocation -ne "$cli,0") { throw 'Portable shortcut icon' }
+        } finally { [IO.File]::WriteAllBytes($discovery,$saved) }
+    }
+    if (Get-ChildItem -LiteralPath $dir -Filter '.icons-*' -Force) { throw 'Stale icon workspace' }
+    'PASS portable multi-size icon sync, CLI priority, fallback, repeated sync, locked launchers and cleanup'
     $default = Get-AgentSettings
     if ($default.usePair -or $default.restartPolicy -ne 'auto') { throw 'Defaults changed' }
     $s = Get-AgentSettings

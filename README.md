@@ -6,7 +6,7 @@
 
 **双击 `Agent-Proxy.exe` 打开管理工具。** 工具自动查找应用，可以选择 CLI 工作目录、查看运行状态和创建快捷方式。关闭窗口后管理工具退出，已启动的应用与按需运行的中转继续工作。
 
-便携包请完整解压到可写目录，保留 `runtime`。以下命令按源码目录编写。使用便携包时，脚本在 `runtime\` 内，启动器、`settings.json` 和固定代理文件在包根目录。编译、同步图标和测试需要源码。
+便携包请完整解压到可写目录，保留 `runtime`。以下命令按源码目录编写。使用便携包时，脚本在 `runtime\` 内，启动器、`settings.json` 和固定代理文件在包根目录。管理工具会自动同步图标。完整构建和测试需要源码。
 
 完整解压项目，保持本地代理客户端运行，**双击对应的 `*-Proxy.exe` 即可启动已安装的应用**。例如，打开 ChatGPT 就双击 `ChatGPT-Proxy.exe`。
 
@@ -306,23 +306,25 @@ Gemini 1.29.2 遇到 Chromium 的 `--proxy-server` 参数会退出。ProxiFyre �
 .\install-shortcut.ps1 -Target GrokBuild                       # 单个
 ```
 
-> 图标说明：所有快捷方式的图标统一指向同目录下的 `*-Proxy.exe`（与直接看文件夹、手动右键建快捷方式完全一致）。运行 `.\build-launchers.ps1`（或带 `-SyncIcons`）时会自动从当前系统已安装的目标 `.exe` 提取完整多尺寸官方图标编入 `*-Proxy.exe`；未安装或无内嵌图标的 CLI 目标（如 `grok.exe`、`agy.exe`）会自动复用同品牌应用图标或回退 `icons\` 下的兜底 `.ico`。若要强制只用仓库自带兜底图标，可传 `.\build-launchers.ps1 -UseBundledIcons`。
+管理工具在打开和刷新时读取本机应用的多尺寸图标，只更新图标发生变化的启动器。快捷方式直接使用对应的 `*-Proxy.exe` 图标。单独运行启动器不会扫描其他应用。同步失败时，可关闭对应启动器，确认目录可写后再刷新。
 
-生成的桌面快捷方式：
+也可以在便携包根目录运行 `.\runtime\sync-icons.ps1`，源码目录运行 `.\sync-icons.ps1`。同步时优先使用目标 EXE 的图标。下表列出没有独立图标时尝试的桌面应用。如果没有可用来源，保留现有图标。源码构建时可用 `.\build-launchers.ps1 -UseBundledIcons` 强制使用内置图标。
 
-| 快捷方式 | 指向 | 图标 |
+| 快捷方式 | 启动器 | 桌面图标来源 |
 |---|---|---|
-| Antigravity (Proxy) | `Antigravity-Proxy.exe` | 入口 exe 内嵌 `icons\antigravity.ico` |
-| Antigravity CLI (Proxy) | `Agy-Proxy.exe` | 入口 exe 内嵌 `icons\antigravity.ico` |
-| Codex (Proxy) | `Codex-Proxy.exe` | 入口 exe 内嵌 `icons\codex.ico`（官方 Codex logo） |
-| Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | 入口 exe 内嵌 `icons\claude.ico`（官方 Claude logo） |
-| Grok Build (Proxy) | `GrokBuild-Proxy.exe` | 入口 exe 内嵌 `icons\grok.ico`（官方 Grok logo；`grok.exe` 本身没图标） |
-| ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | 入口 exe 自动同步 `ChatGPT.exe` 官方图标（兜底 `icons\codex.ico`） |
-| Gemini (Proxy) | `Gemini-Proxy.exe` | 入口 exe 自动同步 Gemini 图标（兜底 `icons\gemini.ico`） |
-| Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | 入口 exe 内嵌 `icons\claude-gui.ico`（角标小显示器） |
-| Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | 入口 exe 内嵌 `icons\grok-gui.ico`（角标小显示器） |
+| Antigravity (Proxy) | `Antigravity-Proxy.exe` | Antigravity |
+| Antigravity CLI (Proxy) | `Agy-Proxy.exe` | Antigravity |
+| Codex (Proxy) | `Codex-Proxy.exe` | ChatGPT |
+| Claude Code (Proxy) | `ClaudeCode-Proxy.exe` | Claude Desktop |
+| Grok Build (Proxy) | `GrokBuild-Proxy.exe` | Grok Desktop |
+| ChatGPT (Proxy) | `ChatGPT-Proxy.exe` | ChatGPT |
+| Gemini (Proxy) | `Gemini-Proxy.exe` | Gemini |
+| Claude Code GUI (Proxy) | `Claude-App-Proxy.exe` | Claude Desktop |
+| Grok Build GUI (Proxy) | `Grok-App-Proxy.exe` | Grok Desktop |
 
-**为什么入口是 .exe 而不是 .cmd**：Windows 只按扩展名给 `.cmd` 配一个全局图标，没法给单个 `.cmd` 指定图标。所以每个入口编译成一个很小的 `*-Proxy.exe`（约 32–47 KB），把品牌 ico 用 `/win32icon` 嵌进去，运行时只做两件事：把 argv 原样转给同目录的 `launch-*.ps1`，转发退出码，非 0 时 pause。原 `.cmd` 入口（含 `Grok-App-Proxy.cmd` 与 `Claude-App-Proxy.cmd`）全部保留在 `_cmd-legacy\` 里，已修复父目录路径定位，无论留在 `_cmd-legacy\` 还是复制到根目录均可双击或在终端运行。
+内置图标中，Claude 取自 [Windows 官方安装包](https://claude.com/download)，Grok 取自 [Grok 官方文档](https://docs.grok.com/)。同步过程只读取本机文件。
+
+**为什么入口是 .exe 而不是 .cmd**：Windows 只按扩展名给 `.cmd` 配一个全局图标，没法给单个 `.cmd` 指定图标。所以每个入口编译成一个很小的 `*-Proxy.exe`，把品牌 ico 用 `/win32icon` 嵌进去，运行时只做两件事：把 argv 原样转给同目录的 `launch-*.ps1`，转发退出码，非 0 时 pause。原 `.cmd` 入口（含 `Grok-App-Proxy.cmd` 与 `Claude-App-Proxy.cmd`）全部保留在 `_cmd-legacy\` 里，已修复父目录路径定位，无论留在 `_cmd-legacy\` 还是复制到根目录均可双击或在终端运行。
 
 **注意**：所有 `.exe` 用 .NET Framework 的 `csc.exe` 编译，运行需要目标机器有 .NET Framework 4.x（Windows 10/11 自带）。改了 `launch-*.ps1` 不需要重新编译；改了图标或 C# 源码，跑一遍 `build-launchers.ps1`。
 
